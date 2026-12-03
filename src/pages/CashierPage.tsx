@@ -118,7 +118,7 @@ import {
 import { cashierLabel } from "@/lib/printing/cashier";
 import { linePrintName } from "@/lib/pos/orderListDisplay";
 
-const BOARD_PAGE_SIZE = 15;
+const BOARD_PAGE_SIZE = 30;
 const TABLE_STATUS_POLL_MS = 60_000;
 const TABLE_STATUS_BACKOFF_MS = 180_000;
 /** Whether Confirm pay prints the bill. Remembered per device. */
