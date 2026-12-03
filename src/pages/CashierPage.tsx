@@ -208,7 +208,6 @@ export function CashierPage() {
     deleteOrder: deleteManagedOrder,
     fetchOrderBill,
     settleOrder,
-    compOrder,
   } = useSalesOrderManagement();
   const {
     activeLocationId,
@@ -261,8 +260,6 @@ export function CashierPage() {
     []
   );
   const [isMultiOrderMutating, setIsMultiOrderMutating] = useState(false);
-  /** A comp in flight; the till takes no other action until the bill is closed. */
-  const [isCompingBill, setIsCompingBill] = useState(false);
   const [isSplitMode, setIsSplitMode] = useState(false);
   const [splitTenders, setSplitTenders] = useState<SplitPaymentTenderDTO[]>([]);
   /**
@@ -471,8 +468,7 @@ export function CashierPage() {
   }, []);
 
   const isBusyRef = useRef(false);
-  isBusyRef.current =
-    isLoading || isPosSessionLoading || isMultiOrderMutating || isCompingBill;
+  isBusyRef.current = isLoading || isPosSessionLoading || isMultiOrderMutating;
 
   useEffect(() => {
     if (!usesTableBoard) return;
@@ -2756,45 +2752,6 @@ export function CashierPage() {
     void handleCheckout();
   };
 
-  /**
-   * Gives the whole bill away. The backend comps every line, closes the order at
-   * 0 and takes the stock, so the till pays nothing afterwards: it only clears
-   * the workspace the way a finished sale does.
-   */
-  const handleCompBill = async (compReasonId: string) => {
-    const orderId = selectedOrder?.id || activeTableSession?.salesOrderId;
-    // One action at a time: a comp must not race a payment or another comp.
-    if (!orderId || isBusyRef.current) return;
-    const tableId = displayedOrderTable?.id || activeTableId;
-    const sessionId = selectedOrderSession?.id || activeTableSession?.id;
-
-    setLocalError(null);
-    setNotice(null);
-    setIsCompingBill(true);
-    try {
-      // A running clock writes charges as time passes; the bill is about to close,
-      // so stop it instead of leaving it ticking against a finished order.
-      await stopTableClocks();
-      await compOrder(orderId, { compReasonId });
-      // The order is closed the way a payment closes it, so the table follows it:
-      // released, and out of the multi-order strip.
-      if (sessionId || tableId) await releasePaidTable(tableId, sessionId);
-      if (tableId) {
-        clearTableOrderIds(tableId);
-        setTableOrderIds([]);
-        setMultiOrderLines({});
-        setActiveTableId(null);
-      }
-      await resetWorkspaceAfterTransaction(t("cashier.orderPanel.focBillDone"));
-    } catch (caught) {
-      const message =
-        caught instanceof Error ? caught.message : t("cashier.errors.compBill");
-      setLocalError(message);
-    } finally {
-      setIsCompingBill(false);
-    }
-  };
-
   const handleCancelOrder = async () => {
     // Voiding a paid sale gives its money back, so a manager signs it off first.
     if (String(selectedOrder?.status || "").toUpperCase() === "COMPLETED") {
@@ -3616,7 +3573,7 @@ export function CashierPage() {
         selectedTable={displayedOrderTable}
         selectedSession={selectedOrderSession}
         paymentInputRef={paymentInputRef}
-        isLoading={isLoading || isPosSessionLoading || billOptions.isLoading || isConfirmingPayment || isCompingBill}
+        isLoading={isLoading || isPosSessionLoading || billOptions.isLoading || isConfirmingPayment}
         checkoutBlocked={Boolean(billOptions.error)}
         canCreateOrder={isWorkspaceReady && !isPosSessionLoading}
         isDineInService={isDineInService}
@@ -3733,13 +3690,6 @@ export function CashierPage() {
         }
         onAddExtraFee={() => setExtraFeeOpen(true)}
         isFeeLine={isFeeLine}
-        // Only a saved order can be comped: the backend closes an existing order,
-        // and a quick-sale cart has none until it is checked out.
-        onCompBill={
-          selectedOrder || activeTableSession?.salesOrderId
-            ? (compReasonId) => void handleCompBill(compReasonId)
-            : undefined
-        }
       />
 
       {voidApproval && selectedOrder ? (

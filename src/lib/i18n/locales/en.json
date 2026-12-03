@@ -905,13 +905,6 @@
       "added": "Extra fee added.",
       "tag": "Fee"
     },
-    "focBill": {
-      "title": "Give the whole bill away",
-      "hint": "Every item is comped and the order closes at 0. Stock is taken and no payment follows.",
-      "amount": "Given away",
-      "noReason": "No comp reason is set up. An owner adds one in Admin under Discount reasons.",
-      "confirm": "Comp the bill"
-    },
     "seating": {
       "changeTable": "Move",
       "combine": "Merge",
@@ -1226,7 +1219,6 @@
       "paymentMethod": "Payment method",
       "selectPayment": "Select payment method",
       "sendKds": "Send KDS",
-      "focBill": "FOC bill",
       "pickedUp": "Picked up",
       "decrease": "-1",
       "increase": "+1",
@@ -1252,7 +1244,6 @@
       "lookupCard": "Lookup",
       "memberPointsBalance": "Balance {{balance}}",
       "checkoutSuccess": "Payment completed successfully.",
-      "focBillDone": "Bill comped. Nothing is left to pay.",
       "kdsSent": "Order sent to kitchen (KDS).",
       "cartStarted": "New cart started. Add products from the menu.",
       "tableCartStarted": "Add products from the menu, then choose a table.",
@@ -1319,7 +1310,6 @@
       "addProduct": "Unable to add product.",
       "checkout": "Unable to process checkout.",
       "cancelOrder": "Unable to cancel the order.",
-      "compBill": "Unable to comp the bill.",
       "updateOrderLine": "Unable to update item quantity.",
       "removeOrderLine": "Unable to remove item from order.",
       "missingPosSession": "No active POS session. Open a session and try again.",

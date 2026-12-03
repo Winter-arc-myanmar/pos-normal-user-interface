@@ -168,8 +168,6 @@ export const API_ENDPOINTS = {
     UPDATE: (id: string) => `/api/v1/sales-orders/${id}`,
     DELETE: (id: string) => `/api/v1/sales-orders/${id}`,
     SETTLE: (id: string) => `/api/v1/sales-orders/${id}/settle`,
-    /** Whole-bill FOC: the backend comps every line and closes the order at 0. */
-    COMP: (id: string) => `/api/v1/sales-orders/${id}/comp`,
     EDIT: (id: string) => `/api/v1/sales-orders/${id}/edit`,
     EDIT_PREVIEW: (id: string) => `/api/v1/sales-orders/${id}/edit/preview`,
     EDITS: (id: string) => `/api/v1/sales-orders/${id}/edits`,

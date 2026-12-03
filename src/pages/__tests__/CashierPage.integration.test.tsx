@@ -58,7 +58,6 @@ const mocks = vi.hoisted(() => ({
   settleOrder: vi.fn(),
   processCheckout: vi.fn(),
   getLatestSessionByTableId: vi.fn(),
-  compOrder: vi.fn(),
 }));
 
 const product = {
@@ -148,12 +147,6 @@ let salesOrdersState: Array<typeof order> = [order];
 let diningTablesState: Array<typeof table> = [table];
 let tableSessionsState: Array<typeof session> = [session];
 let productState = product;
-let discountReasonsState: Array<{
-  id: string;
-  tenantId: string;
-  name: string;
-  isActive: boolean;
-}> = [];
 let venueSettingsState = {
   defaultTaxRate: null,
   serviceChargeBps: 0,
@@ -329,7 +322,7 @@ vi.mock("@/core/presentation/hooks/useCashier", () => ({
     pickupCounterOrder: mocks.pickupCounterOrder,
     processCheckout: mocks.processCheckout,
     voidCheckout: mocks.voidCheckout,
-    discountReasons: discountReasonsState,
+    discountReasons: [],
     fetchDiscountReasons: vi.fn().mockResolvedValue(undefined),
     resolveTableWarning: vi.fn().mockReturnValue(null),
     clearOrderSelection: vi.fn(),
@@ -346,7 +339,6 @@ vi.mock("@/core/presentation/hooks/useSalesOrderManagement", () => ({
     deleteOrder: mocks.deleteManagedOrder,
     fetchOrderBill: mocks.fetchOrderBill,
     settleOrder: mocks.settleOrder,
-    compOrder: mocks.compOrder,
   }),
 }));
 
@@ -371,7 +363,6 @@ describe("CashierPage integration", () => {
     sessionStorage.clear();
     mocks.getLatestSessionByTableId.mockReturnValue(session);
     productState = product;
-    discountReasonsState = [];
     venueSettingsState = {
       defaultTaxRate: null,
       serviceChargeBps: 0,
@@ -2088,44 +2079,6 @@ describe("CashierPage integration", () => {
         "AVAILABLE"
       );
     });
-  });
-
-  it("comps the whole bill with the picked reason and takes no payment for it", async () => {
-    discountReasonsState = [
-      { id: "reason-foc", tenantId: "tenant-1", name: "Birthday", isActive: true },
-    ];
-    mocks.compOrder.mockResolvedValue({
-      orderId: "order-1",
-      orderNumber: "POS-001",
-      compedAmount: "10.5000",
-      grandTotal: "0.0000",
-      status: "COMPLETED",
-      compReasonId: "reason-foc",
-    });
-    render(
-      <MemoryRouter initialEntries={["/cashier?view=orders"]}>
-        <CashierPage />
-      </MemoryRouter>
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "cashier.orderPanel.focBill" }));
-    const dialog = await screen.findByRole("dialog", { name: "cashier.focBill.title" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Birthday" }));
-    fireEvent.click(within(dialog).getByRole("button", { name: "cashier.focBill.confirm" }));
-
-    await waitFor(() =>
-      expect(mocks.compOrder).toHaveBeenCalledWith("order-1", {
-        compReasonId: "reason-foc",
-      })
-    );
-    // The backend already closed the bill at 0, so the till pays nothing after it
-    // and simply says so while it clears the workspace.
-    expect(
-      await screen.findByText("cashier.orderPanel.focBillDone")
-    ).toBeInTheDocument();
-    expect(mocks.settleOrder).not.toHaveBeenCalled();
-    expect(mocks.processCheckout).not.toHaveBeenCalled();
-    expect(mocks.voidCheckout).not.toHaveBeenCalled();
   });
 
   describe("table charges", () => {
