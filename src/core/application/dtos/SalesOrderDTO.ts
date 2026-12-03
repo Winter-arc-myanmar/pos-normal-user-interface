@@ -169,3 +169,20 @@ export interface CompSalesOrderLineDTO {
   compReasonId: string;
   notes?: string;
 }
+
+/**
+ * Whole-bill FOC. Only the reason is sent: the backend comps every line, closes
+ * the order at 0 and takes stock, so the charge flags have nothing left to price.
+ */
+export interface CompSalesOrderDTO {
+  compReasonId: string;
+}
+
+export interface CompSalesOrderResultDTO {
+  orderId: string;
+  orderNumber: string;
+  compedAmount: string;
+  grandTotal: string;
+  status: string;
+  compReasonId: string;
+}

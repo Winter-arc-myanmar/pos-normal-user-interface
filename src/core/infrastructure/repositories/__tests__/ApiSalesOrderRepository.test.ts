@@ -228,6 +228,37 @@ describe("ApiSalesOrderRepository", () => {
     });
   });
 
+  it("comps the whole bill through the comp endpoint and normalizes the result", async () => {
+    const post = vi.fn().mockResolvedValue({
+      data: {
+        orderId: "order-1",
+        orderNumber: "SO-001",
+        compedAmount: 58425,
+        grandTotal: "0",
+        status: "COMPLETED",
+        compReasonId: "reason-1",
+      },
+    });
+    const repository = new ApiSalesOrderRepository({ post } as unknown as HttpClient);
+
+    const result = await repository.compSalesOrder("order-1", {
+      compReasonId: "reason-1",
+    });
+
+    // Only the reason goes out: the backend closes the bill at 0 on its own.
+    expect(post).toHaveBeenCalledWith("/api/v1/sales-orders/order-1/comp", {
+      compReasonId: "reason-1",
+    });
+    expect(result).toEqual({
+      orderId: "order-1",
+      orderNumber: "SO-001",
+      compedAmount: "58425.0000",
+      grandTotal: "0.0000",
+      status: "COMPLETED",
+      compReasonId: "reason-1",
+    });
+  });
+
   it("sends who ordered a line when it changes", async () => {
     const patch = vi.fn().mockResolvedValue({ data: { id: "line-1" } });
     const repository = new ApiSalesOrderRepository({ patch } as unknown as HttpClient);

@@ -19,6 +19,7 @@ import { OrderTabs } from "./OrderTabs";
 import { OrderAdjustments } from "./OrderAdjustments";
 import { LineEditDialog, type LineEdit } from "./LineEditDialog";
 import { BillOptionsDialog } from "./BillOptionsDialog";
+import { FocBillDialog } from "./FocBillDialog";
 import { isSettledSalesOrder } from "@/lib/pos/orderStatus";
 import { modifierPrintText } from "@/lib/printing/modifierText";
 import { isPendingKdsLine } from "@/lib/pos/kdsLines";
@@ -203,6 +204,8 @@ interface OrderPanelProps {
   /** Opens the extra fee picker; no button without it. */
   onAddExtraFee?: () => void;
   isFeeLine?: (line: SalesOrderLine) => boolean;
+  /** Comps the whole bill; the action is hidden when the page passes nothing. */
+  onCompBill?: (compReasonId: string) => void;
 }
 
 const lineIconBase =
@@ -282,6 +285,7 @@ export function OrderPanel({
   joinedTables = [],
   onAddExtraFee,
   isFeeLine,
+  onCompBill,
   onChangeTable,
   onCombineTables,
   onSplitItems,
@@ -292,6 +296,11 @@ export function OrderPanel({
   // Rows stay compact like a bill; the price, options and actions open per row.
   const [openLines, setOpenLines] = useState<Record<string, boolean>>({});
   const [billOptions, setBillOptions] = useState<{
+    orderId: string | undefined;
+  } | null>(null);
+  // The FOC box remembers the order it was opened for, so switching orders
+  // closes it instead of letting one bill's comp land on the next.
+  const [focBill, setFocBill] = useState<{
     orderId: string | undefined;
   } | null>(null);
   const [editing, setEditing] = useState<{
@@ -362,6 +371,7 @@ export function OrderPanel({
   const canAdjustBill = Boolean(onDiscountAmountChange && onTipAmountChange);
   const showBillOptions =
     billOptions !== null && billOptions.orderId === selectedOrder?.id;
+  const showFocBill = focBill !== null && focBill.orderId === selectedOrder?.id;
   const billOptionsTitle = t(
     hasTable ? "cashier.billOptions.titleWithTable" : "cashier.billOptions.title"
   );
@@ -924,6 +934,20 @@ export function OrderPanel({
               </Button>
             ) : null}
           </div>
+          {onCompBill && !isSettledOrder ? (
+            // Sits with Send KDS / Bill options, one compact row, because it ends
+            // the bill the way Pay does. A settled bill has nothing left to give
+            // away, so the action is gone rather than merely disabled.
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              disabled={isLoading}
+              onClick={() => setFocBill({ orderId: selectedOrder?.id })}
+              className="flex min-h-9 w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-rose-300 bg-white px-2 text-xs font-semibold uppercase tracking-wide text-rose-700 transition-colors hover:border-rose-500 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {t("cashier.orderPanel.focBill")}
+            </button>
+          ) : null}
           {isPayView && canTakePayment ? (
             <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs font-medium text-slate-700">
               <input
@@ -1129,6 +1153,18 @@ export function OrderPanel({
             .filter(Boolean)
             .join(" ")}
           onClose={() => setBillOptions(null)}
+        />
+      ) : null}
+      {showFocBill ? (
+        <FocBillDialog
+          amount={total}
+          reasons={discountReasons}
+          isBusy={isLoading}
+          onConfirm={(compReasonId) => {
+            setFocBill(null);
+            onCompBill?.(compReasonId);
+          }}
+          onClose={() => setFocBill(null)}
         />
       ) : null}
       {editingLine ? (
