@@ -44,6 +44,18 @@ import {
   withVariant,
 } from "@/lib/pos/orderListDisplay";
 
+/** Whether the bill's breakdown (subtotal, charges, tax) is open. Remembered per device. */
+const BREAKDOWN_KEY = "pos:show-bill-breakdown";
+
+const readShowBreakdown = () => {
+  try {
+    // Open until the cashier hides it, so a bill reads in full to begin with.
+    return window.localStorage.getItem(BREAKDOWN_KEY) !== "false";
+  } catch {
+    return true;
+  }
+};
+
 export type GroupedSalesOrderLine = SalesOrderLine & {
   groupedLines?: SalesOrderLine[];
   groupedLineIds?: string[];
@@ -287,6 +299,8 @@ export function OrderPanel({
     lineId: string;
     promo?: string;
   } | null>(null);
+  /** Whether the rows between the subtotal and the total are open. */
+  const [showBreakdown, setShowBreakdown] = useState(readShowBreakdown);
   const groupedOrderLines = useMemo(
     () => groupOrderLines(selectedOrderLines, isFeeLine),
     [isFeeLine, selectedOrderLines]
@@ -300,6 +314,20 @@ export function OrderPanel({
     : Boolean(paymentMethodId) && Number(paymentAmount) > 0;
   /** The savings the server already credited, so they are inside the total. */
   const promotionDiscount = appliedPromotionDiscount(selectedOrderLines);
+
+  /**
+   * The breakdown takes the room the menu needs on a short till screen, so it
+   * folds away; the total stays in view and the rows come back with one tap.
+   */
+  const toggleBreakdown = () => {
+    const next = !showBreakdown;
+    setShowBreakdown(next);
+    try {
+      window.localStorage.setItem(BREAKDOWN_KEY, String(next));
+    } catch {
+      // Storage can be blocked; the choice then lasts until reload.
+    }
+  };
 
   useEffect(() => {
     if (!hasActiveOrder) setConfirmCancelOrder(false);
@@ -797,13 +825,36 @@ export function OrderPanel({
 
       {hasActiveOrder ? (
         <div className="max-h-[48%] shrink-0 space-y-2 overflow-y-auto border-t border-slate-200 pt-3">
-          {breakdown ? (
-            <BillBreakdownRows breakdown={breakdown} />
-          ) : promotionDiscount > 0 ? (
-            <p className="flex items-center justify-between text-sm text-emerald-700">
-              <span>{t("cashier.orderPanel.promotionDiscount")}</span>
-              <span className="tabular-nums">−{formatPosMoney(promotionDiscount)}</span>
-            </p>
+          {breakdown || promotionDiscount > 0 ? (
+            <button
+              type="button"
+              aria-expanded={showBreakdown}
+              onClick={toggleBreakdown}
+              className="flex min-h-8 w-full items-center justify-between gap-2 rounded-md px-1 text-xs font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            >
+              {t(
+                showBreakdown
+                  ? "cashier.orderPanel.hideBreakdown"
+                  : "cashier.orderPanel.showBreakdown"
+              )}
+              <SeatingIcon
+                name="chevron"
+                className={[
+                  "h-4 w-4 shrink-0 transition-transform",
+                  showBreakdown ? "rotate-180" : "",
+                ].join(" ")}
+              />
+            </button>
+          ) : null}
+          {showBreakdown ? (
+            breakdown ? (
+              <BillBreakdownRows breakdown={breakdown} />
+            ) : promotionDiscount > 0 ? (
+              <p className="flex items-center justify-between text-sm text-emerald-700">
+                <span>{t("cashier.orderPanel.promotionDiscount")}</span>
+                <span className="tabular-nums">−{formatPosMoney(promotionDiscount)}</span>
+              </p>
+            ) : null
           ) : null}
           <div className="flex items-center justify-between font-semibold">
             <span>{t("cashier.total")}</span>

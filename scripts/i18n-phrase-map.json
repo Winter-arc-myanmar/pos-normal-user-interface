@@ -1571,6 +1571,12 @@
   "Send KDS": {
     "my": "KDS ပို့မည်"
   },
+  "Show breakdown": {
+    "my": "အသေးစိတ် ပြမည်"
+  },
+  "Hide breakdown": {
+    "my": "အသေးစိတ် ဖျောက်မည်"
+  },
   "Picked up": {
     "my": "လာယူပြီး"
   },

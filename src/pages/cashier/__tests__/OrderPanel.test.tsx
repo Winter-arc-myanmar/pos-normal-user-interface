@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { AdjustmentReason, DiningTable, PaymentMethod, SalesOrder, SalesOrderLine, TableSession } from "@/core/domain/entities/Cashier";
 import type { RunningPromotion } from "@/core/domain/entities/Promotion";
 import { groupOrderLines, OrderPanel } from "../OrderPanel";
+import type { BillBreakdown } from "@/lib/pos/billBreakdown";
 
 vi.mock("@/core/presentation/hooks/useWorkingHostesses", () => ({
   useWorkingHostesses: () => ({ hostesses: [], isLoading: false, error: null, loadedAt: null, load: vi.fn() }),
@@ -900,5 +901,78 @@ describe("OrderPanel", () => {
     expect(screen.queryByLabelText("cashier.lineEdit.price")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("cashier.lineEdit.howMany")).not.toBeInTheDocument();
     expect(screen.getByRole("switch", { name: "cashier.lineEdit.foc" })).toBeInTheDocument();
+  });
+
+  /** A bill priced the way the checkout pays it: items, service charge and tax. */
+  const breakdown: BillBreakdown = {
+    subtotal: 100,
+    priceChange: 0,
+    promotion: 0,
+    foc: 0,
+    itemDiscount: 0,
+    billDiscount: 0,
+    serviceCharge: 10,
+    tax: 11,
+    includedTax: 0,
+    tip: 0,
+    total: 121,
+  };
+
+  it("folds the bill's breakdown away to leave the menu its room", () => {
+    window.localStorage.clear();
+    mount(
+      <OrderPanel
+        {...defaultProps}
+        selectedOrder={new SalesOrder({ ...paidOrder, status: "DRAFT" })}
+        breakdown={breakdown}
+        total="121.0000"
+      />
+    );
+
+    // Open to begin with, so the bill reads in full above its total.
+    expect(screen.getByText("cashier.breakdown.subtotal")).toBeInTheDocument();
+    expect(screen.getByText("cashier.breakdown.serviceCharge")).toBeInTheDocument();
+    expect(screen.getByText("cashier.breakdown.tax")).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "cashier.orderPanel.hideBreakdown" })
+    );
+
+    // The rows fold away; the total and the actions keep their place.
+    expect(screen.queryByText("cashier.breakdown.subtotal")).not.toBeInTheDocument();
+    expect(screen.queryByText("cashier.breakdown.serviceCharge")).not.toBeInTheDocument();
+    expect(screen.queryByText("cashier.breakdown.tax")).not.toBeInTheDocument();
+    expect(screen.getByText("cashier.total")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "cashier.orderPanel.sendKds" })
+    ).toBeInTheDocument();
+    // The till remembers the choice, so it opens folded next time.
+    expect(window.localStorage.getItem("pos:show-bill-breakdown")).toBe("false");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "cashier.orderPanel.showBreakdown" })
+    );
+    expect(screen.getByText("cashier.breakdown.subtotal")).toBeInTheDocument();
+    expect(window.localStorage.getItem("pos:show-bill-breakdown")).toBe("true");
+    window.localStorage.clear();
+  });
+
+  it("opens folded when this till hid the breakdown before", () => {
+    window.localStorage.setItem("pos:show-bill-breakdown", "false");
+    mount(
+      <OrderPanel
+        {...defaultProps}
+        selectedOrder={new SalesOrder({ ...paidOrder, status: "DRAFT" })}
+        breakdown={breakdown}
+        total="121.0000"
+      />
+    );
+
+    expect(screen.queryByText("cashier.breakdown.subtotal")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "cashier.orderPanel.showBreakdown" })
+    ).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("121.00")).toBeInTheDocument();
+    window.localStorage.clear();
   });
 });
