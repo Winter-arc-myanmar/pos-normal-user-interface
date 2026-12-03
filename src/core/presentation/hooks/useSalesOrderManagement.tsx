@@ -1,6 +1,8 @@
 import { useCallback, useState } from "react";
 import {
+  CompSalesOrderDTO,
   CompSalesOrderLineDTO,
+  CompSalesOrderResultDTO,
   CreateSalesOrderDTO,
   SalesOrderBillDTO,
   SalesOrderBillQueryDTO,
@@ -46,6 +48,11 @@ interface UseSalesOrderManagementReturn {
     id: string,
     payload: SettleSalesOrderDTO
   ) => Promise<SettleSalesOrderResultDTO>;
+  /** Comps the whole bill and closes the order; no payment follows. */
+  compOrder: (
+    id: string,
+    payload: CompSalesOrderDTO
+  ) => Promise<CompSalesOrderResultDTO>;
   previewOrderEdit: (
     id: string,
     payload: EditSalesOrderPreviewDTO
@@ -217,6 +224,23 @@ export function useSalesOrderManagement(): UseSalesOrderManagementReturn {
       } catch (err) {
         const message =
           err instanceof Error ? err.message : "Failed to settle sales order";
+        setError(message);
+        throw err;
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [clearError, salesOrderService]
+  );
+
+  const compOrder = useCallback(
+    async (id: string, payload: CompSalesOrderDTO) => {
+      try {
+        setIsLoading(true);
+        clearError();
+        return await salesOrderService.compSalesOrder(id, payload);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : "Failed to comp sales order";
         setError(message);
         throw err;
       } finally {
@@ -423,6 +447,7 @@ export function useSalesOrderManagement(): UseSalesOrderManagementReturn {
     updateOrder,
     deleteOrder,
     settleOrder,
+    compOrder,
     previewOrderEdit,
     editOrder,
     fetchOrderEdits,

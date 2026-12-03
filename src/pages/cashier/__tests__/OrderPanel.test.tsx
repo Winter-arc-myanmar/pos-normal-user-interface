@@ -703,6 +703,61 @@ describe("OrderPanel", () => {
     expect(screen.queryByRole("button", { name: /cashier.extraFee.button/ })).not.toBeInTheDocument();
   });
 
+  it("comps the whole bill only after the cashier picks a reason", () => {
+    const onCompBill = vi.fn();
+    render(
+      <OrderPanel
+        {...defaultProps}
+        selectedOrder={new SalesOrder({ ...paidOrder, status: "DRAFT" })}
+        discountReasons={[new AdjustmentReason({ id: "reason-1", name: "Birthday" })]}
+        onCompBill={onCompBill}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "cashier.orderPanel.focBill" }));
+
+    const dialog = screen.getByRole("dialog", { name: "cashier.focBill.title" });
+    // The cashier sees what is being given away before saying yes.
+    expect(dialog).toHaveTextContent("10.00");
+    const confirm = within(dialog).getByRole("button", { name: "cashier.focBill.confirm" });
+    expect(confirm).toBeDisabled();
+    fireEvent.click(confirm);
+    expect(onCompBill).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Birthday" }));
+    expect(confirm).toBeEnabled();
+    fireEvent.click(confirm);
+
+    expect(onCompBill).toHaveBeenCalledExactlyOnceWith("reason-1");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("will not comp a bill when no reason is set up", () => {
+    render(
+      <OrderPanel
+        {...defaultProps}
+        selectedOrder={new SalesOrder({ ...paidOrder, status: "DRAFT" })}
+        discountReasons={[]}
+        onCompBill={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "cashier.orderPanel.focBill" }));
+
+    const dialog = screen.getByRole("dialog", { name: "cashier.focBill.title" });
+    expect(dialog).toHaveTextContent("cashier.focBill.noReason");
+    expect(
+      within(dialog).getByRole("button", { name: "cashier.focBill.confirm" })
+    ).toBeDisabled();
+  });
+
+  it("offers no FOC bill action once the bill is settled", () => {
+    render(<OrderPanel {...defaultProps} onCompBill={vi.fn()} />);
+    expect(
+      screen.queryByRole("button", { name: "cashier.orderPanel.focBill" })
+    ).not.toBeInTheDocument();
+  });
+
   it("names a line from the order itself, not from the menu it has loaded", () => {
     render(
       <OrderPanel

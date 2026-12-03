@@ -1,5 +1,7 @@
 import {
+  CompSalesOrderDTO,
   CompSalesOrderLineDTO,
+  CompSalesOrderResultDTO,
   CreateSalesOrderDTO,
   SalesOrderBillDTO,
   SalesOrderBillQueryDTO,
@@ -34,6 +36,11 @@ export interface ISalesOrderRepository {
     id: string,
     payload: SettleSalesOrderDTO
   ): Promise<SettleSalesOrderResultDTO>;
+  /** Comps the whole bill and closes the order; no payment follows. */
+  compSalesOrder(
+    id: string,
+    payload: CompSalesOrderDTO
+  ): Promise<CompSalesOrderResultDTO>;
   previewSalesOrderEdit(
     id: string,
     payload: EditSalesOrderPreviewDTO
