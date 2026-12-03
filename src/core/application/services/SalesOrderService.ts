@@ -1,9 +1,7 @@
 import { ISalesOrderRepository } from "../../domain/repositories/ISalesOrderRepository";
 import { ISalesOrderService } from "../../domain/services/ISalesOrderService";
 import {
-  CompSalesOrderDTO,
   CompSalesOrderLineDTO,
-  CompSalesOrderResultDTO,
   CreateSalesOrderDTO,
   SalesOrderBillDTO,
   SalesOrderBillQueryDTO,
@@ -72,17 +70,6 @@ export class SalesOrderService implements ISalesOrderService {
     if (!id?.trim()) throw new Error("Sales order ID is required");
     if (!payload.payments.length) throw new Error("At least one payment is required");
     return this.salesOrderRepository.settleSalesOrder(id, payload);
-  }
-
-  async compSalesOrder(
-    id: string,
-    payload: CompSalesOrderDTO
-  ): Promise<CompSalesOrderResultDTO> {
-    if (!id?.trim()) throw new Error("Sales order ID is required");
-    if (!payload.compReasonId?.trim()) {
-      throw new Error("Comp reason ID is required");
-    }
-    return this.salesOrderRepository.compSalesOrder(id, payload);
   }
 
   async previewSalesOrderEdit(

@@ -1,7 +1,5 @@
 import {
-  CompSalesOrderDTO,
   CompSalesOrderLineDTO,
-  CompSalesOrderResultDTO,
   CreateSalesOrderDTO,
   SalesOrderBillDTO,
   SalesOrderBillQueryDTO,
@@ -502,27 +500,6 @@ export class ApiSalesOrderRepository implements ISalesOrderRepository {
       totalPaid: String(item.totalPaid || "0.0000"),
       change: String(item.change || "0.0000"),
       status: String(item.status || "COMPLETED"),
-    };
-  }
-
-  async compSalesOrder(
-    id: string,
-    payload: CompSalesOrderDTO
-  ): Promise<CompSalesOrderResultDTO> {
-    // Only the reason goes out: the backend already knows to comp every line and
-    // close the order, so charge flags would have nothing left to price.
-    const response = await this.httpClient.post<ApiEnvelope<Record<string, unknown>>>(
-      API_ENDPOINTS.SALES_ORDERS.COMP(id),
-      { compReasonId: payload.compReasonId }
-    );
-    const item = asRecord(unwrap(response)) || {};
-    return {
-      orderId: String(item.orderId || id),
-      orderNumber: String(item.orderNumber || ""),
-      compedAmount: toDecimalString(item.compedAmount),
-      grandTotal: toDecimalString(item.grandTotal),
-      status: String(item.status || "COMPLETED"),
-      compReasonId: String(item.compReasonId || payload.compReasonId),
     };
   }
 
