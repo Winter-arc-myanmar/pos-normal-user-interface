@@ -1284,6 +1284,60 @@ describe("CashierPage integration", () => {
     expect(mocks.updateOrderLine).not.toHaveBeenCalled();
   });
 
+  it("takes one off a row that gathers a sent line and a later one", async () => {
+    // After Send KDS the row shows the fired line plus what came after it. The
+    // minus must come off one line of the row, not write the row's total back
+    // into it, which left the quantity unable to move at all.
+    selectedOrderLinesState = [
+      { ...orderLine, id: "line-sent", quantity: "1.0000", status: "FIRED" },
+      { ...orderLine, id: "line-new", quantity: "2.0000", status: "PENDING" },
+    ];
+    render(
+      <MemoryRouter initialEntries={["/cashier?view=menu"]}>
+        <CashierPage />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "cashier.orderPanel.decreaseQuantity" })
+    );
+
+    await waitFor(() =>
+      expect(mocks.updateOrderLine).toHaveBeenCalledExactlyOnceWith(
+        "order-1",
+        "line-new",
+        expect.objectContaining({ quantity: "1.0000" })
+      )
+    );
+  });
+
+  it("adds one per press to a row that gathers a sent line and a later one", async () => {
+    // One press adds one: the row's 3 is the fired line and the 2 after it, so
+    // the press goes on the pending line alone instead of the whole row again.
+    selectedOrderLinesState = [
+      { ...orderLine, id: "line-sent", quantity: "1.0000", status: "FIRED" },
+      { ...orderLine, id: "line-new", quantity: "2.0000", status: "PENDING" },
+    ];
+    render(
+      <MemoryRouter initialEntries={["/cashier?view=menu"]}>
+        <CashierPage />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "cashier.orderPanel.increaseQuantity" })
+    );
+
+    await waitFor(() =>
+      expect(mocks.updateOrderLine).toHaveBeenCalledExactlyOnceWith(
+        "order-1",
+        "line-new",
+        expect.objectContaining({ quantity: "3.0000" })
+      )
+    );
+    expect(mocks.addProductToTableSession).not.toHaveBeenCalled();
+  });
+
   it("merges rapid repeated product taps into the newly created line", async () => {
     selectedOrderLinesState = [];
     mocks.addProductToTableSession.mockResolvedValue({

@@ -3139,6 +3139,20 @@ export function CashierPage() {
     setPaymentAmount(remainingReceivable(orderTotal, nextTenders).toFixed(2));
   };
 
+  /**
+   * The quantity the row itself carries.
+   *
+   * A row that gathers a sent line and what was added after Send KDS shows the
+   * two together, but the buttons act on one line of it. Reading that total back
+   * into the one line added the rest of the row again on every plus, and left
+   * the minus unable to take anything off the row at all.
+   */
+  const rowQuantity = (line: SalesOrderLine) => {
+    const grouped = (line as GroupedSalesOrderLine).groupedLines;
+    const own = grouped?.find((entry) => entry.id === line.id)?.quantity;
+    return Number(own ?? line.quantity ?? 0);
+  };
+
   const handleIncreaseLineQuantity = async (line: (typeof activeOrderLines)[number]) => {
     try {
       setLocalError(null);
@@ -3158,7 +3172,7 @@ export function CashierPage() {
         setNotice(t("cashier.orderPanel.itemUpdated"));
         return;
       }
-      await mutateOrderLineQuantity(line.id, Number(line.quantity || 0) + 1);
+      await mutateOrderLineQuantity(line.id, rowQuantity(line) + 1);
       setNotice(t("cashier.orderPanel.itemUpdated"));
     } catch (caught) {
       setLocalError(
@@ -3171,7 +3185,7 @@ export function CashierPage() {
     try {
       setLocalError(null);
       setNotice(null);
-      await mutateOrderLineQuantity(line.id, Number(line.quantity || 0) - 1);
+      await mutateOrderLineQuantity(line.id, rowQuantity(line) - 1);
       setNotice(t("cashier.orderPanel.itemUpdated"));
     } catch (caught) {
       setLocalError(
