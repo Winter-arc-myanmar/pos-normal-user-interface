@@ -82,10 +82,15 @@ const merged = (lines: (PrintLine & { variantId: string })[]) => {
   return [...rows.values()];
 };
 
+/**
+ * When the bill was paid, kept as the stamp the server holds. The slip reads it
+ * back in the till's own timezone; a locale-formatted date would be read back
+ * with the day and month swapped on a device that writes the day first.
+ */
 const paidAtOf = (order: SalesOrder) => {
   const taken = (order.payments || []).filter((payment) => amount(payment.amount) > 0);
   const last = taken[taken.length - 1]?.paidAt || order.updatedAt;
-  return last ? new Date(last).toLocaleString() : undefined;
+  return last || undefined;
 };
 
 /**

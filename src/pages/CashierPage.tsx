@@ -776,7 +776,8 @@ export function CashierPage() {
         : undefined,
       tableOrRoom: displayedOrderTable?.tableNumber,
       pickupCode: selectedOrder?.pickupNumber,
-      ...(includePaidAt ? { paidAt: new Date().toLocaleString() } : {}),
+      // An instant, so the slip's "Date" reads back as the till's own date.
+      ...(includePaidAt ? { paidAt: new Date().toISOString() } : {}),
       ...sessionPrintTimes(session, includePaidAt ? new Date() : session?.closedAt),
     };
   };

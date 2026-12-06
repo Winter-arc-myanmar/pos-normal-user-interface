@@ -1089,11 +1089,15 @@ describe("KtvBoardPage", () => {
       const slip = mocks.printReceipt.mock.calls.at(-1)?.[0] as {
         title: string;
         total: string;
+        paidAt: string;
         facts: Array<{ label: string; value: string }>;
         amounts: Array<{ label: string; amount: string }>;
       };
       expect(slip.title).toBe("ktvPos.focBillSlipTitle");
       expect(slip.total).toBe("0.0000");
+      // The date is an instant the slip reads back in the till's own timezone;
+      // a locale-formatted date can print the wrong day on a day-first device.
+      expect(slip.paidAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/);
       expect(slip.facts).toEqual([{ label: "ktvPos.focBillReason", value: "Birthday" }]);
       // What the house paid for is taken off in one row, leaving nothing to collect.
       expect(slip.amounts).toContainEqual({
