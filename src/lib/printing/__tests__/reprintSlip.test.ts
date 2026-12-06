@@ -97,6 +97,9 @@ describe("reprintSlip", () => {
     });
     expect(slip.sale).toBeUndefined();
     expect(slip.startTime).toBeTruthy();
+    // The date prints from the stamp the server kept, never a locale-formatted
+    // date the printer would read back with the day and month swapped.
+    expect(slip.paidAt).toBe("2026-11-01T13:11:00.000Z");
     expect(slip.lines.map((item) => [item.name, item.quantity])).toEqual([
       ["beer", "2.0000"],
       ["cola", "2"],

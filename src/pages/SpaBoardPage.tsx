@@ -1743,7 +1743,9 @@ export function SpaBoardPage({ kind = "spa" }: { kind?: RoomKind }) {
           cashier: cashierLabel(final.cashier, user),
           serviceType: kind === "ktv" ? "KTV" : "SPA",
           tableOrRoom: final.roomNumber || room?.roomNumber,
-          paidAt: new Date().toLocaleString(),
+          // The slip's "Date" is an instant the till reads back in its own
+          // timezone; a locale-formatted date re-reads as the wrong day.
+          paidAt: new Date().toISOString(),
           startTime: formatDateTime(session.openedAt),
           endTime: formatDateTime(final.asOf || new Date().toISOString()),
           startTimeLabel: t("receipt.startTime"),
@@ -2130,7 +2132,7 @@ export function SpaBoardPage({ kind = "spa" }: { kind?: RoomKind }) {
         cashier: cashierLabel(user),
         serviceType: kind === "ktv" ? "KTV" : "SPA",
         tableOrRoom: room?.roomNumber || quote?.roomNumber,
-        paidAt: new Date().toLocaleString(),
+        paidAt: new Date().toISOString(),
         startTime: formatDateTime(session.openedAt),
         endTime: formatDateTime(endAt),
         startTimeLabel: t("receipt.startTime"),
@@ -2182,7 +2184,7 @@ export function SpaBoardPage({ kind = "spa" }: { kind?: RoomKind }) {
         cashier: cashierLabel(user),
         serviceType: kind === "ktv" ? "KTV" : "SPA",
         tableOrRoom: room?.roomNumber || quote?.roomNumber,
-        paidAt: new Date().toLocaleString(),
+        paidAt: new Date().toISOString(),
         startTime: formatDateTime(session.openedAt),
         endTime: formatDateTime(endAt),
         startTimeLabel: t("receipt.startTime"),

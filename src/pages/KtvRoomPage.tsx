@@ -405,7 +405,9 @@ export function KtvRoomPage() {
           cashier: cashierLabel(user),
           serviceType: "KTV",
           tableOrRoom: room?.roomNumber,
-          paidAt: new Date().toLocaleString(),
+          // The slip's "Date" is an instant the till reads back in its own
+          // timezone; a locale-formatted date re-reads as the wrong day.
+          paidAt: new Date().toISOString(),
           startTime: formatDateTime(session.openedAt),
           endTime: formatDateTime(endAt),
           startTimeLabel: t("receipt.startTime"),
