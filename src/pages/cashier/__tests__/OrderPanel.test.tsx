@@ -141,7 +141,7 @@ describe("OrderPanel", () => {
     expect(coffee).toHaveTextContent("@ 10.00");
     expect(
       within(coffee).getByLabelText("cashier.orderPanel.lineQuantity")
-    ).toHaveTextContent("2");
+    ).toHaveValue(2);
     expect(
       within(coffee).getByRole("button", {
         name: "cashier.orderPanel.removeItem",
@@ -259,7 +259,7 @@ describe("OrderPanel", () => {
     );
 
     expect(row("Cola")).toHaveTextContent("30.00");
-    expect(screen.getByLabelText("cashier.orderPanel.lineQuantity")).toHaveTextContent("3");
+    expect(screen.getByLabelText("cashier.orderPanel.lineQuantity")).toHaveValue(3);
     expect(screen.getByLabelText("cashier.orderPanel.kdsPending")).toHaveClass(
       "bg-emerald-500"
     );
@@ -338,7 +338,7 @@ describe("OrderPanel", () => {
     const coffee = row("Coffee (Large)");
     expect(coffee).toHaveTextContent("@ 10.00");
     expect(coffee).toHaveTextContent("20.00");
-    expect(within(coffee).getByLabelText("cashier.orderPanel.lineQuantity")).toHaveTextContent("2");
+    expect(within(coffee).getByLabelText("cashier.orderPanel.lineQuantity")).toHaveValue(2);
     for (const action of ["decreaseQuantity", "increaseQuantity", "editItem", "removeItem"]) {
       expect(within(coffee).getByRole("button", { name: `cashier.orderPanel.${action}` })).toBeEnabled();
     }
@@ -379,6 +379,87 @@ describe("OrderPanel", () => {
     for (const callback of [onIncreaseLineQuantity, onDecreaseLineQuantity, onRemoveLine]) {
       expect(callback).toHaveBeenCalledExactlyOnceWith(line);
     }
+  });
+
+  it("takes a quantity typed into the row instead of a tap per unit", () => {
+    const onSetLineQuantity = vi.fn();
+    render(
+      <OrderPanel
+        {...defaultProps}
+        selectedOrder={new SalesOrder({ ...paidOrder, status: "DRAFT" })}
+        selectedOrderLines={[
+          new SalesOrderLine({ ...line, productName: "Coffee", quantity: "2.0000" }),
+        ]}
+        onSetLineQuantity={onSetLineQuantity}
+      />
+    );
+
+    const quantity = within(row("Coffee")).getByLabelText(
+      "cashier.orderPanel.lineQuantity"
+    );
+    fireEvent.focus(quantity);
+    fireEvent.change(quantity, { target: { value: "200" } });
+    fireEvent.keyDown(quantity, { key: "Enter" });
+
+    expect(onSetLineQuantity).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: "line-1" }),
+      200
+    );
+  });
+
+  it("takes a typed quantity when the row is left, as a till without Enter would", () => {
+    const onSetLineQuantity = vi.fn();
+    render(
+      <OrderPanel
+        {...defaultProps}
+        selectedOrder={new SalesOrder({ ...paidOrder, status: "DRAFT" })}
+        selectedOrderLines={[
+          new SalesOrderLine({ ...line, productName: "Coffee", quantity: "2.0000" }),
+        ]}
+        onSetLineQuantity={onSetLineQuantity}
+      />
+    );
+
+    const quantity = within(row("Coffee")).getByLabelText(
+      "cashier.orderPanel.lineQuantity"
+    );
+    fireEvent.focus(quantity);
+    fireEvent.change(quantity, { target: { value: "30" } });
+    fireEvent.blur(quantity);
+
+    expect(onSetLineQuantity).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: "line-1" }),
+      30
+    );
+  });
+
+  it("leaves the row as it was when the quantity box is emptied or unchanged", () => {
+    const onSetLineQuantity = vi.fn();
+    render(
+      <OrderPanel
+        {...defaultProps}
+        selectedOrder={new SalesOrder({ ...paidOrder, status: "DRAFT" })}
+        selectedOrderLines={[
+          new SalesOrderLine({ ...line, productName: "Coffee", quantity: "2.0000" }),
+        ]}
+        onSetLineQuantity={onSetLineQuantity}
+      />
+    );
+
+    const quantity = within(row("Coffee")).getByLabelText(
+      "cashier.orderPanel.lineQuantity"
+    );
+    fireEvent.focus(quantity);
+    fireEvent.blur(quantity);
+    fireEvent.focus(quantity);
+    fireEvent.change(quantity, { target: { value: "" } });
+    fireEvent.blur(quantity);
+    fireEvent.focus(quantity);
+    fireEvent.change(quantity, { target: { value: "0" } });
+    fireEvent.blur(quantity);
+
+    expect(onSetLineQuantity).not.toHaveBeenCalled();
+    expect(quantity).toHaveValue(2);
   });
 
   it.each([{ isLoading: true }, { selectedOrder: paidOrder }])("keeps line actions disabled for %j", (overrides) => {

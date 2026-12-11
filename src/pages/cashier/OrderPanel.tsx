@@ -133,6 +133,8 @@ interface OrderPanelProps {
   onManageTableOrders?: () => void;
   onIncreaseLineQuantity: (line: SalesOrderLine) => void;
   onDecreaseLineQuantity: (line: SalesOrderLine) => void;
+  /** Sets a row to a quantity typed into the bill, for orders too big to tap up. */
+  onSetLineQuantity?: (line: GroupedSalesOrderLine, quantity: number) => void;
   onRemoveLine: (line: SalesOrderLine) => void;
   /** Whether this bill charges tax and service charge, as on the pay screen. */
   chargeOptions?: {
@@ -236,6 +238,7 @@ export function OrderPanel({
   onManageTableOrders,
   onIncreaseLineQuantity,
   onDecreaseLineQuantity,
+  onSetLineQuantity,
   onRemoveLine,
   onEditLine,
   chargeOptions,
@@ -291,6 +294,11 @@ export function OrderPanel({
   const [confirmCancelOrder, setConfirmCancelOrder] = useState(false);
   // Rows stay compact like a bill; the price, options and actions open per row.
   const [openLines, setOpenLines] = useState<Record<string, boolean>>({});
+  /** The quantity being typed into a bill row, until Enter or leaving the box. */
+  const [quantityDraft, setQuantityDraft] = useState<{
+    lineId: string;
+    value: string;
+  } | null>(null);
   const [billOptions, setBillOptions] = useState<{
     orderId: string | undefined;
   } | null>(null);
@@ -641,6 +649,19 @@ export function OrderPanel({
                   : lineName;
                 const isLocked = isLoading || isSettledOrder;
                 const lineOpen = openLines[line.id] === true;
+                // A quantity is typed straight into the bill, so a big order needs
+                // no tap per unit. Enter or leaving the box applies it; a box left
+                // empty, or one holding what the row already shows, changes nothing.
+                const quantityEditing = quantityDraft?.lineId === line.id;
+                const commitQuantity = () => {
+                  if (!quantityEditing) return;
+                  const typed = Number(quantityDraft.value);
+                  setQuantityDraft(null);
+                  if (!Number.isFinite(typed) || typed <= 0) return;
+                  const next = Math.round(typed);
+                  if (next < 1 || next === quantity) return;
+                  onSetLineQuantity?.(line, next);
+                };
                 return (
                   <div key={line.id} role="group" aria-label={shownName} className="bg-white px-2 py-1.5">
                     <button
@@ -734,14 +755,39 @@ export function OrderPanel({
                         >
                           <SeatingIcon name="minus" className="h-4 w-4" />
                         </button>
-                        <span
-                          className="min-w-[2.5ch] text-center text-sm font-semibold tabular-nums"
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          step={1}
+                          className="h-8 w-14 rounded-md border border-slate-300 bg-white px-1 text-center text-sm font-semibold tabular-nums text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200 disabled:opacity-50 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                          title={t("cashier.orderPanel.typeQuantity")}
                           aria-label={t("cashier.orderPanel.lineQuantity", {
                             count: quantityLabel,
                           })}
-                        >
-                          {quantityLabel}
-                        </span>
+                          value={quantityEditing ? quantityDraft.value : quantityLabel}
+                          disabled={isLocked || !onSetLineQuantity}
+                          onFocus={(event) => {
+                            setQuantityDraft({ lineId: line.id, value: quantityLabel });
+                            // Typing replaces the old number instead of adding to it.
+                            event.currentTarget.select();
+                          }}
+                          onChange={(event) =>
+                            setQuantityDraft({
+                              lineId: line.id,
+                              value: event.target.value,
+                            })
+                          }
+                          onBlur={commitQuantity}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") {
+                              event.preventDefault();
+                              commitQuantity();
+                            } else if (event.key === "Escape") {
+                              setQuantityDraft(null);
+                            }
+                          }}
+                        />
                         <button
                           type="button"
                           className={lineIconButton}
