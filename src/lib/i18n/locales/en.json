@@ -1225,6 +1225,7 @@
       "decreaseQuantity": "Decrease quantity",
       "increaseQuantity": "Increase quantity",
       "lineQuantity": "Quantity {{count}}",
+      "typeQuantity": "Type the quantity, then press Enter",
       "kdsPending": "Not sent to KDS",
       "remove": "Remove",
       "itemUpdated": "Item quantity updated.",

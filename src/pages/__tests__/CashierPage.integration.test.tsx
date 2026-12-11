@@ -1338,6 +1338,63 @@ describe("CashierPage integration", () => {
     expect(mocks.addProductToTableSession).not.toHaveBeenCalled();
   });
 
+  it("sets a row to the quantity typed into it, instead of a tap per unit", async () => {
+    selectedOrderLinesState = [{ ...orderLine, status: "PENDING" }];
+    render(
+      <MemoryRouter initialEntries={["/cashier?view=menu"]}>
+        <CashierPage />
+      </MemoryRouter>
+    );
+
+    const quantity = screen.getByLabelText("cashier.orderPanel.lineQuantity");
+    fireEvent.focus(quantity);
+    fireEvent.change(quantity, { target: { value: "200" } });
+    fireEvent.keyDown(quantity, { key: "Enter" });
+
+    await waitFor(() =>
+      expect(mocks.updateOrderLine).toHaveBeenCalledExactlyOnceWith(
+        "order-1",
+        "line-1",
+        expect.objectContaining({ quantity: "200.0000" })
+      )
+    );
+  });
+
+  it("adds only the units typed on top of a sent row, as a line the kitchen gets", async () => {
+    selectedOrderLinesState = [
+      { ...orderLine, id: "line-sent", quantity: "1.0000", status: "FIRED" },
+    ];
+    mocks.addProductToTableSession.mockResolvedValue({
+      ...orderLine,
+      id: "line-new",
+      status: "PENDING",
+    });
+    render(
+      <MemoryRouter initialEntries={["/cashier?view=menu"]}>
+        <CashierPage />
+      </MemoryRouter>
+    );
+
+    const quantity = screen.getByLabelText("cashier.orderPanel.lineQuantity");
+    fireEvent.focus(quantity);
+    fireEvent.change(quantity, { target: { value: "200" } });
+    fireEvent.blur(quantity);
+
+    await waitFor(() =>
+      expect(mocks.addProductToTableSession).toHaveBeenCalledWith(
+        "session-1",
+        productState,
+        "variant-1",
+        199,
+        undefined,
+        [],
+        undefined,
+        undefined
+      )
+    );
+    expect(mocks.updateOrderLine).not.toHaveBeenCalled();
+  });
+
   it("merges rapid repeated product taps into the newly created line", async () => {
     selectedOrderLinesState = [];
     mocks.addProductToTableSession.mockResolvedValue({

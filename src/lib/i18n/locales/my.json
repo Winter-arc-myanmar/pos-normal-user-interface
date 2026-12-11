@@ -1225,6 +1225,7 @@
       "decreaseQuantity": "အရေအတွက် လျှော့မည်",
       "increaseQuantity": "အရေအတွက် တိုးမည်",
       "lineQuantity": "အရေအတွက် {{count}}",
+      "typeQuantity": "အရေအတွက်ကို ရိုက်ထည့်ပြီး Enter နှိပ်ပါ",
       "kdsPending": "KDS သို့ မပို့ရသေးပါ",
       "remove": "ဖယ်ရှားမည်",
       "itemUpdated": "ပစ္စည်းအရေအတွက် ပြင်ဆင်ပြီး။",

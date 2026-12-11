@@ -3194,6 +3194,69 @@ export function CashierPage() {
     }
   };
 
+  /**
+   * Sets a row to a quantity typed into the bill, so an order of hundreds needs
+   * no tap per unit.
+   *
+   * A line the kitchen already has keeps its quantity: the units added join it as
+   * a new line, exactly as the plus does, so the kitchen is told. Taking units
+   * back comes off the newest line first, so what was already sent stays.
+   */
+  const handleSetLineQuantity = async (
+    line: GroupedSalesOrderLine,
+    nextQuantity: number
+  ) => {
+    setLocalError(null);
+    setNotice(null);
+    const target = Math.round(Number(nextQuantity));
+    const grouped = line.groupedLines?.length ? line.groupedLines : [line];
+    const current = grouped.reduce(
+      (total, entry) => total + Number(entry.quantity || 0),
+      0
+    );
+    const change = target - current;
+    if (!Number.isFinite(target) || target < 1 || Math.abs(change) < 0.0001) {
+      return;
+    }
+    try {
+      if (isSettledSalesOrder(selectedOrder) && !isDirectCheckoutMode) {
+        throw new Error(t("cashier.errors.orderAlreadyPaid"));
+      }
+      if (change > 0) {
+        if (!isDirectCheckoutMode && selectedOrder && !isPendingKdsLine(line)) {
+          const variant = variantById[line.variantId];
+          const product = variant ? productById[variant.productId] : undefined;
+          if (!product) throw new Error(t("cashier.errors.addProduct"));
+          // The same options, hostess and note keep the added units on this row.
+          await handleAddProduct(
+            product,
+            line.variantId,
+            change,
+            chosenOf(line.selectedModifiers),
+            line.hostessId,
+            line.note
+          );
+        } else {
+          await mutateOrderLineQuantity(line.id, rowQuantity(line) + change);
+        }
+      } else {
+        let left = -change;
+        for (const entry of [...grouped].reverse()) {
+          if (left <= 0) break;
+          const own = Number(entry.quantity || 0);
+          const take = Math.min(own, left);
+          await mutateOrderLineQuantity(entry.id, own - take);
+          left -= take;
+        }
+      }
+      setNotice(t("cashier.orderPanel.itemUpdated"));
+    } catch (caught) {
+      setLocalError(
+        caught instanceof Error ? caught.message : t("cashier.errors.updateOrderLine")
+      );
+    }
+  };
+
   const handleRemoveLine = async (line: (typeof activeOrderLines)[number]) => {
     try {
       setLocalError(null);
@@ -3607,6 +3670,9 @@ export function CashierPage() {
         }}
         onIncreaseLineQuantity={(line) => void handleIncreaseLineQuantity(line)}
         onDecreaseLineQuantity={(line) => void handleDecreaseLineQuantity(line)}
+        onSetLineQuantity={(line, quantity) =>
+          void handleSetLineQuantity(line, quantity)
+        }
         onRemoveLine={(line) => void handleRemoveLine(line)}
         onEditLine={(line, edit) => void handleEditLine(line, edit)}
         chargeOptions={{
