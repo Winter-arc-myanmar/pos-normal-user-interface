@@ -991,6 +991,20 @@ export function OrderPanel({
                 : undefined
             }
           >
+            {onCancelOrder && !confirmCancelOrder ? (
+              <Button
+                fullWidth
+                variant="destructive"
+                disabled={
+                  isLoading ||
+                  selectedOrder?.status === "CANCELLED" ||
+                  selectedOrder?.status === "VOIDED"
+                }
+                onClick={() => setConfirmCancelOrder(true)}
+              >
+                {t("cashier.orderPanel.cancelOrder")}
+              </Button>
+            ) : null}
             {!canTakePayment ? (
               <p className="flex h-full items-center justify-center rounded-lg border border-slate-200 bg-slate-50 p-2 text-center text-xs text-slate-600">
                 {t("cashier.orderPanel.paymentAtCashier")}
@@ -1025,20 +1039,6 @@ export function OrderPanel({
                 {isPayView ? t("cashier.confirmPay") : t("cashier.payNow")}
               </Button>
             )}
-            {onCancelOrder && !confirmCancelOrder ? (
-              <Button
-                fullWidth
-                variant="destructive"
-                disabled={
-                  isLoading ||
-                  selectedOrder?.status === "CANCELLED" ||
-                  selectedOrder?.status === "VOIDED"
-                }
-                onClick={() => setConfirmCancelOrder(true)}
-              >
-                {t("cashier.orderPanel.cancelOrder")}
-              </Button>
-            ) : null}
           </div>
           {onCancelOrder && confirmCancelOrder ? (
             <div className="space-y-2 rounded-lg border border-rose-200 bg-rose-50 p-2">
