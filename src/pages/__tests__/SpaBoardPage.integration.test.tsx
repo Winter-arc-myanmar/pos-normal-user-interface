@@ -1345,6 +1345,23 @@ describe("SpaBoardPage", () => {
         )
       );
     });
+
+    it("keeps the room open when the card cannot cover the bill", async () => {
+      const shortWallet = { ...wallet, balance: "30000.0000" };
+      mocks.lookupCard.mockResolvedValue({ ...card, wallet: shortWallet });
+      mocks.getWallet.mockResolvedValue(shortWallet);
+      await openRunningRoom();
+      fireEvent.click(screen.getByRole("button", { name: "spa.goToPay" }));
+      fireEvent.click(await screen.findByRole("button", { name: "cashier.payment.memberCard" }));
+      await tapCard();
+      fireEvent.click(await screen.findByRole("button", { name: "spa.confirmPay" }));
+
+      expect(await screen.findByText("spa.errors.balanceShort")).toBeInTheDocument();
+      // A close cannot be undone, so the room stays open and its bill unsettled.
+      expect(mocks.closeSession).not.toHaveBeenCalled();
+      expect(mocks.settleOrder).not.toHaveBeenCalled();
+      expect(screen.queryByText("spa.billClosed")).not.toBeInTheDocument();
+    });
   });
 
   describe("paid as it goes", () => {

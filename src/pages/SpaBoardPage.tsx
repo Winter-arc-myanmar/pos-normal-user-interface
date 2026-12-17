@@ -30,6 +30,7 @@ import {
 } from "@/core/application/services/PosPaymentCatalog";
 import { ChosenModifier, PaymentMethod, Product, SalesOrderLine } from "@/core/domain/entities/Cashier";
 import { ItemNoteDialog } from "@/components/notes/ItemNoteDialog";
+import type { NoteLady } from "@/lib/notes/noteLadies";
 import { GuestCard, GuestWallet } from "@/core/domain/entities/GuestWallet";
 import {
   SpaRoom,
@@ -91,6 +92,7 @@ import {
   pendingOrderItems,
   setOrderedBy,
   setPendingNote,
+  setPendingNoteLadies,
   pendingSaving,
   pendingTotal,
   toggleOneFoc,
@@ -1790,7 +1792,8 @@ export function SpaBoardPage({ kind = "spa" }: { kind?: RoomKind }) {
     variantId: string,
     quantity: number,
     modifiers?: ChosenModifier[],
-    note?: string
+    note?: string,
+    orderedBy?: NoteLady
   ) => {
     if (!session || billClosed) throw new Error(tr("errors.sessionRequired"));
     const variants = variantsByProductId[product.id]?.length
@@ -1827,6 +1830,7 @@ export function SpaBoardPage({ kind = "spa" }: { kind?: RoomKind }) {
               : product.name,
           unitPrice,
           ...extras,
+          ...(orderedBy ? { hostessId: orderedBy.id, hostessName: orderedBy.name } : {}),
         },
         Math.max(1, quantity)
       )
@@ -2478,6 +2482,24 @@ export function SpaBoardPage({ kind = "spa" }: { kind?: RoomKind }) {
     if (usesCard && (!card || !wallet)) {
       requestCard("pay");
       return;
+    }
+    if (usesCard && wallet) {
+      // The card pays what the other methods leave, after its member discount.
+      // Check it covers the bill before closing: a close cannot be undone and
+      // would free the room while its bill is still unpaid.
+      const otherTenders = tenders
+        .filter((tender) => !isCardMethod(tender.paymentMethodId))
+        .reduce((sum, tender) => sum + Number(tender.amount || 0), 0);
+      const cardEstimate = estimateCardCharge({
+        runningTotal: endBillDue,
+        discountBps: wallet.discountBpsSnapshot,
+        tip: tipValue,
+        cash: otherTenders,
+      });
+      if (!cardCanCover(wallet, cardEstimate)) {
+        setActionError(tr("errors.balanceShort"));
+        return;
+      }
     }
     setActionError(null);
     setIsPaying(true);
@@ -3160,6 +3182,7 @@ export function SpaBoardPage({ kind = "spa" }: { kind?: RoomKind }) {
                   onClose={closeRoomOrder}
                   offerOptions
                   quickNotes={venue.quickNotes}
+                  ladies={isSpa ? undefined : workingHostesses}
                   onLoadProduct={fetchProduct}
                 />
               </div>
@@ -3510,8 +3533,14 @@ export function SpaBoardPage({ kind = "spa" }: { kind?: RoomKind }) {
             name={item.name}
             note={item.note}
             quickNotes={venue.quickNotes}
-            onSave={(note) => {
-              setPending((current) => setPendingNote(current, noteFor, note));
+            ladies={isSpa || item.service ? undefined : workingHostesses}
+            quantity={item.quantity}
+            onSave={(note, orderedBy) => {
+              setPending((current) =>
+                orderedBy
+                  ? setPendingNoteLadies(current, noteFor, note, orderedBy)
+                  : setPendingNote(current, noteFor, note)
+              );
               setNoteFor(null);
             }}
             onClose={() => setNoteFor(null)}

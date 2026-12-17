@@ -70,6 +70,7 @@ const mocks = vi.hoisted(() => ({
   closeSession: vi.fn(),
   updateRoom: vi.fn(),
   fetchOrderLines: vi.fn(),
+  settleOrder: vi.fn(),
   compOrderLine: vi.fn(),
   fetchDiscountReasons: vi.fn(),
   lookupCard: vi.fn(),
@@ -279,7 +280,7 @@ vi.mock("@/core/presentation/hooks/useSalesOrderManagement", () => ({
     addOrderLine: mocks.noop,
     updateOrderLine: mocks.noop,
     deleteOrderLine: mocks.noop,
-    settleOrder: mocks.noop,
+    settleOrder: mocks.settleOrder,
     fetchOrderBill: mocks.fetchOrderBill,
     compOrderLine: mocks.compOrderLine,
   }),
@@ -1122,6 +1123,88 @@ describe("KtvBoardPage", () => {
       // The card already paid for this one; there is nothing left to comp.
       expect(await screen.findByRole("button", { name: "ktvPos.endTreatment" })).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "ktvPos.focBill" })).not.toBeInTheDocument();
+    });
+  });
+
+  describe("paid at the end", () => {
+    const dueQuote = {
+      ...paidQuote,
+      prepaid: false,
+      paidTotal: "0.0000",
+      paymentTiming: "PAY_AT_END",
+      amountDue: "84000.0000",
+      runningTotal: "84000.0000",
+    };
+
+    const openPayScreen = async (balance: string) => {
+      venueState = { paymentTiming: "PAY_AT_END" };
+      rooms = [busyRoom];
+      quoteState = dueQuote;
+      orderLinesState = [
+        { id: "line-1", variantId: "variant-ktv", quantity: "2", unitPrice: "40000" },
+        { id: "line-2", variantId: "variant-beer", quantity: "1", unitPrice: "4000" },
+      ];
+      mocks.fetchOrderLines.mockResolvedValue({ lines: orderLinesState });
+      mocks.fetchOrderBill.mockResolvedValue({
+        orderId: "order-1",
+        subtotal: "84000.0000",
+        totalDiscount: "0.0000",
+        addedTax: "0.0000",
+        totalTax: "0.0000",
+        serviceCharge: "0.0000",
+        serviceChargeTax: "0.0000",
+        grandTotal: "84000.0000",
+      });
+      mocks.lookupCard.mockResolvedValue({ ...card, wallet: { ...wallet, balance } });
+      mocks.getWallet.mockResolvedValue({ ...wallet, balance });
+      renderPage();
+      fireEvent.click(screen.getByRole("button", { name: /K1/ }));
+      fireEvent.click(await screen.findByRole("button", { name: "ktvPos.goToPay" }));
+      fireEvent.click(await screen.findByRole("button", { name: "cashier.payment.memberCard" }));
+      await tapCard();
+    };
+
+    it("keeps the room open when the card cannot cover the bill", async () => {
+      await openPayScreen("50000.0000");
+
+      fireEvent.click(await screen.findByRole("button", { name: "ktvPos.confirmPay" }));
+
+      expect(await screen.findByText("ktvPos.errors.balanceShort")).toBeInTheDocument();
+      // The room is not closed and its bill is not settled, so it stays in use.
+      expect(mocks.closeSession).not.toHaveBeenCalled();
+      expect(mocks.settleOrder).not.toHaveBeenCalled();
+      expect(screen.queryByText("ktvPos.billClosed")).not.toBeInTheDocument();
+    });
+
+    it("closes the room and settles the bill when the card covers it", async () => {
+      mocks.closeSession.mockResolvedValue({
+        ...dueQuote,
+        state: "CLOSED",
+        asOf: "2026-09-26T13:00:00Z",
+      });
+      mocks.settleOrder.mockResolvedValue({
+        orderId: "order-1",
+        orderNumber: "SO-001",
+        grandTotal: "84000.0000",
+        totalPaid: "84000.0000",
+        change: "0.0000",
+        status: "COMPLETED",
+      });
+      await openPayScreen("200000.0000");
+
+      fireEvent.click(await screen.findByRole("button", { name: "ktvPos.confirmPay" }));
+
+      await waitFor(() =>
+        expect(mocks.settleOrder).toHaveBeenCalledWith(
+          "order-1",
+          expect.objectContaining({
+            payments: [{ paymentMethodId: "card-method", guestCardId: "card-1" }],
+          })
+        )
+      );
+      expect(mocks.closeSession.mock.invocationCallOrder[0]).toBeLessThan(
+        mocks.settleOrder.mock.invocationCallOrder[0]
+      );
     });
   });
 });
