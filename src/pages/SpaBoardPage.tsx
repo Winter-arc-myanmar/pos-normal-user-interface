@@ -2483,6 +2483,24 @@ export function SpaBoardPage({ kind = "spa" }: { kind?: RoomKind }) {
       requestCard("pay");
       return;
     }
+    if (usesCard && wallet) {
+      // The card pays what the other methods leave, after its member discount.
+      // Check it covers the bill before closing: a close cannot be undone and
+      // would free the room while its bill is still unpaid.
+      const otherTenders = tenders
+        .filter((tender) => !isCardMethod(tender.paymentMethodId))
+        .reduce((sum, tender) => sum + Number(tender.amount || 0), 0);
+      const cardEstimate = estimateCardCharge({
+        runningTotal: endBillDue,
+        discountBps: wallet.discountBpsSnapshot,
+        tip: tipValue,
+        cash: otherTenders,
+      });
+      if (!cardCanCover(wallet, cardEstimate)) {
+        setActionError(tr("errors.balanceShort"));
+        return;
+      }
+    }
     setActionError(null);
     setIsPaying(true);
     let result: SettleSalesOrderResultDTO;
