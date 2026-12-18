@@ -279,7 +279,7 @@ vi.mock("@/core/presentation/hooks/useHostessBoard", () => ({
 vi.mock("@/core/presentation/hooks/useExtraFees", () => ({
   useExtraFees: () => ({
     fees: [{ id: "fee-box", name: "Plastic container", amount: 500, variantId: "variant-fee", isActive: true, isOther: false }],
-    isFeeLine: () => false,
+    isFeeLine: (line: { variantId: string }) => line.variantId === "variant-fee",
   }),
 }));
 
@@ -566,6 +566,30 @@ describe("SpaBoardPage", () => {
       expect(mocks.deleteOrderLine).toHaveBeenCalledWith("order-1", "line-1")
     );
     expect(mocks.lookupCard).not.toHaveBeenCalled();
+  });
+
+  it("adds a unit to an extra fee line with its plus control", async () => {
+    lines = [
+      {
+        id: "line-fee",
+        salesOrderId: "order-1",
+        variantId: "variant-fee",
+        productName: "Plastic container",
+        quantity: "1.0000",
+        unitPrice: "500.0000",
+        status: "PENDING",
+      },
+    ];
+    await openRunningRoom();
+    openBillRows();
+
+    fireEvent.click(screen.getByRole("button", { name: "spa.increase" }));
+
+    await waitFor(() =>
+      expect(mocks.updateOrderLine).toHaveBeenCalledWith("order-1", "line-fee", {
+        quantity: "2.0000",
+      })
+    );
   });
 
   it("tells the kitchen to stop when a line already sent is removed", async () => {

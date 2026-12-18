@@ -9,14 +9,16 @@ const inputClass =
 /**
  * Asked when Confirm pay is pressed on a pickup, delivery or take-away sale:
  * the name, location, time and phone the cashier's slip prints. Every box is
- * optional, and Skip pays without any of them.
+ * optional, Skip pays without any of them and Cancel returns to the bill.
  */
 export function GuestDetailsDialog({
   onContinue,
   onSkip,
+  onCancel,
 }: {
   onContinue: (details: GuestDetails) => void;
   onSkip: () => void;
+  onCancel: () => void;
 }) {
   const { t } = useTranslation();
   const [details, setDetails] = useState<GuestDetails>(EMPTY_GUEST_DETAILS);
@@ -58,7 +60,10 @@ export function GuestDetailsDialog({
           {field("time")}
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid gap-2 min-[480px]:grid-cols-3">
+          <Button variant="outline" fullWidth onClick={onCancel}>
+            {t("common.cancel")}
+          </Button>
           <Button variant="outline" fullWidth onClick={onSkip}>
             {t("cashier.guestDetails.skip")}
           </Button>

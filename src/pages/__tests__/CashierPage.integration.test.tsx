@@ -138,6 +138,7 @@ let selectedOrderLinesState: Array<
   typeof orderLine & {
     status?: string;
     firedAt?: string;
+    productName?: string;
     selectedModifiers?: Record<string, unknown>;
   }
 > = [orderLine];
@@ -346,6 +347,22 @@ vi.mock("@/core/presentation/hooks/useGuestWalletManagement", () => ({
   useGuestWalletManagement: () => ({
     lookupCard: vi.fn(),
     getWallet: vi.fn(),
+  }),
+}));
+
+vi.mock("@/core/presentation/hooks/useExtraFees", () => ({
+  useExtraFees: () => ({
+    fees: [
+      {
+        id: "fee-box",
+        name: "Plastic container",
+        amount: 300,
+        variantId: "variant-fee",
+        isActive: true,
+        isOther: false,
+      },
+    ],
+    isFeeLine: (line: { variantId: string }) => line.variantId === "variant-fee",
   }),
 }));
 
@@ -963,6 +980,20 @@ describe("CashierPage integration", () => {
       expect(mocks.printReceipt.mock.calls[0][0]).not.toHaveProperty("facts");
     });
 
+    it("cancels the details without taking the payment", async () => {
+      await startBill();
+      fireEvent.click(screen.getByRole("button", { name: "cashier.confirmPay" }));
+      expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "common.cancel" }));
+
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(mocks.processCheckout).not.toHaveBeenCalled();
+      // Confirm pay asks again, since the details were never skipped or given.
+      fireEvent.click(screen.getByRole("button", { name: "cashier.confirmPay" }));
+      expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    });
+
     it("does not ask when the guest eats at the table", async () => {
       activeServiceTypeState = "TABLE";
       selectedOrderState = order;
@@ -1358,6 +1389,37 @@ describe("CashierPage integration", () => {
         expect.objectContaining({ quantity: "200.0000" })
       )
     );
+  });
+
+  it("adds a unit to an extra fee line with its plus control", async () => {
+    selectedOrderLinesState = [
+      {
+        ...orderLine,
+        id: "line-fee",
+        variantId: "variant-fee",
+        productName: "Plastic container",
+        quantity: "1.0000",
+        unitPrice: "300.0000",
+      },
+    ];
+    render(
+      <MemoryRouter initialEntries={["/cashier?view=menu"]}>
+        <CashierPage />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "cashier.orderPanel.increaseQuantity" })
+    );
+
+    await waitFor(() =>
+      expect(mocks.updateOrderLine).toHaveBeenCalledExactlyOnceWith(
+        "order-1",
+        "line-fee",
+        expect.objectContaining({ quantity: "2.0000" })
+      )
+    );
+    expect(mocks.addProductToTableSession).not.toHaveBeenCalled();
   });
 
   it("adds only the units typed on top of a sent row, as a line the kitchen gets", async () => {
