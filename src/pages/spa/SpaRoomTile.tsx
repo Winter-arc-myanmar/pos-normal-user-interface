@@ -36,7 +36,7 @@ export function SpaRoomTile({
       : warning.level === "WARNING"
         ? "border-amber-500/70 bg-slate-900"
         : session
-          ? "border-slate-500 bg-slate-900"
+          ? "border-emerald-500 bg-slate-900"
           : isOutOfService
             ? "border-slate-800 bg-slate-900/40 opacity-60"
             : "border-slate-800 bg-slate-900/60";

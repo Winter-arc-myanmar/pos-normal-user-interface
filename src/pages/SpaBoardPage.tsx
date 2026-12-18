@@ -1861,7 +1861,22 @@ export function SpaBoardPage({ kind = "spa" }: { kind?: RoomKind }) {
     setHostessFor(null);
   };
 
-  const addAnother = (line: SalesOrderLine) => {
+  const addAnother = async (line: SalesOrderLine) => {
+    // An extra fee keeps the name and amount it was put on the bill with: one
+    // more of it is the same line one higher, not a new item.
+    if (isFeeLine(line) && !quote?.prepaid) {
+      if (!session?.salesOrderId || billClosed) return;
+      setActionError(null);
+      try {
+        await updateOrderLine(session.salesOrderId, line.id, {
+          quantity: (Number(line.quantity || 0) + 1).toFixed(4),
+        });
+        await refreshBill(session);
+      } catch (caught) {
+        setActionError(caught instanceof Error ? caught.message : tr("errors.editLine"));
+      }
+      return;
+    }
     const product = products.find((item) =>
       (variantsByProductId[item.id] || []).some((variant) => variant.id === line.variantId)
     );
@@ -3107,7 +3122,7 @@ export function SpaBoardPage({ kind = "spa" }: { kind?: RoomKind }) {
             onSplitRoom={endBillOrderId && !paid ? () => setFloorMode("split") : undefined}
             onMergeRoom={endBillOrderId && !paid ? () => setFloorMode("merge") : undefined}
             onChangeQuantity={(line) => void reduceLine(line)}
-            onAddAnother={addAnother}
+            onAddAnother={(line) => void addAnother(line)}
             onRemoveLine={(group) => void removeLines(group)}
             pending={pending}
             onPendingChange={(variantId, delta) =>

@@ -3157,7 +3157,12 @@ export function CashierPage() {
     try {
       setLocalError(null);
       setNotice(null);
-      if (!isDirectCheckoutMode && selectedOrder && !isPendingKdsLine(line)) {
+      if (
+        !isDirectCheckoutMode &&
+        selectedOrder &&
+        !isPendingKdsLine(line) &&
+        !isFeeLine(line)
+      ) {
         const variant = variantById[line.variantId];
         const product = variant ? productById[variant.productId] : undefined;
         if (!product) {
@@ -3223,7 +3228,12 @@ export function CashierPage() {
         throw new Error(t("cashier.errors.orderAlreadyPaid"));
       }
       if (change > 0) {
-        if (!isDirectCheckoutMode && selectedOrder && !isPendingKdsLine(line)) {
+        if (
+          !isDirectCheckoutMode &&
+          selectedOrder &&
+          !isPendingKdsLine(line) &&
+          !isFeeLine(line)
+        ) {
           const variant = variantById[line.variantId];
           const product = variant ? productById[variant.productId] : undefined;
           if (!product) throw new Error(t("cashier.errors.addProduct"));
@@ -3792,6 +3802,7 @@ export function CashierPage() {
         <GuestDetailsDialog
           onContinue={submitGuestDetails}
           onSkip={() => submitGuestDetails(null)}
+          onCancel={() => setGuestDetailsOpen(false)}
         />
       ) : null}
 
