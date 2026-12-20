@@ -22,6 +22,7 @@ import { useCashier } from "@/core/presentation/hooks/useCashier";
 import { usePosWorkspace } from "@/core/presentation/hooks/usePosWorkspace";
 import { usePromotions } from "@/core/presentation/hooks/usePromotions";
 import { useExtraFees } from "@/core/presentation/hooks/useExtraFees";
+import { useCategoryManagement } from "@/core/presentation/hooks/useCategoryManagement";
 import type { ChosenFee } from "@/core/domain/entities/ExtraFee";
 import { useKdsStationManagement } from "@/core/presentation/hooks/useKdsStationManagement";
 import { usePrinterConnection } from "@/core/presentation/hooks/usePrinterConnection";
@@ -29,6 +30,10 @@ import { modifierPrintText } from "@/lib/printing/modifierText";
 import { chosenOf, modifierExtra, modifierKey } from "@/lib/modifiers/choices";
 import { sessionPrintTimes } from "@/lib/printing/formatKdsTicket";
 import { menuProductFilter } from "@/lib/pos/menuProducts";
+import {
+  buildMenuCategories,
+  productInMenuCategory,
+} from "@/lib/pos/menuCategories";
 import { useSalesOrderManagement } from "@/core/presentation/hooks/useSalesOrderManagement";
 import { CashierBoard } from "./cashier/CashierBoard";
 import { MultiOrderingView } from "./cashier/MultiOrderingView";
@@ -223,10 +228,12 @@ export function CashierPage() {
     activeLocationId
   );
   const { lookupCard, getWallet } = useGuestWalletManagement();
+  const { tree: menuCategoryTree, listTree: listCategoryTree } = useCategoryManagement();
 
   const [statusFilter, setStatusFilter] = useState<"ALL" | OrderStatus>("ALL");
   const [zoneFilter, setZoneFilter] = useState("ALL");
   const [menuCategoryId, setMenuCategoryId] = useState("ALL");
+  const [menuSubCategoryId, setMenuSubCategoryId] = useState("ALL");
   const [boardPage, setBoardPage] = useState(1);
   const [paymentAmount, setPaymentAmount] = useState("0.0000");
   const [syncedPaymentTotal, setSyncedPaymentTotal] = useState<{
@@ -361,6 +368,9 @@ export function CashierPage() {
   useEffect(() => {
     void loadHostesses();
   }, [loadHostesses]);
+  useEffect(() => {
+    void listCategoryTree().catch(() => undefined);
+  }, [listCategoryTree]);
   const [isAddingFee, setIsAddingFee] = useState(false);
   const payTableSyncRef = useRef<string | null>(null);
 
@@ -634,30 +644,48 @@ export function CashierPage() {
       selectedOrder.id === primaryTableOrderId
   );
 
-  const menuCategories = useMemo(() => {
-    const categories = new Map<string, string>();
-    for (const product of products) {
-      if (!product.categoryId || categories.has(product.categoryId)) continue;
-      categories.set(
-        product.categoryId,
-        product.categoryName || product.categoryId
-      );
-    }
-    return [...categories.entries()].map(([id, name]) => ({ id, name }));
-  }, [products]);
+  const menuBaseProducts = useMemo(
+    () =>
+      products.filter(
+        (product) =>
+          product.kind !== "RENTAL" &&
+          (!product.soldAt?.length || product.soldAt.includes("BAR"))
+      ),
+    [products]
+  );
+
+  const { mains: menuMainCategories, paths: menuCategoryPaths } = useMemo(
+    () => buildMenuCategories(menuBaseProducts, menuCategoryTree),
+    [menuBaseProducts, menuCategoryTree]
+  );
+
+  const menuSubCategories = useMemo(
+    () =>
+      menuMainCategories.find((category) => category.id === menuCategoryId)
+        ?.subCategories ?? [],
+    [menuCategoryId, menuMainCategories]
+  );
 
   // The restaurant's menu: room and table charges are added from the table, and
   // products sold only elsewhere stay there. A hostess service asks who gave it.
   const menuProducts = useMemo(
     () =>
-      products.filter(
-        (product) =>
-          product.kind !== "RENTAL" &&
-          (!product.soldAt?.length || product.soldAt.includes("BAR")) &&
-          (menuCategoryId === "ALL" || product.categoryId === menuCategoryId)
+      menuBaseProducts.filter((product) =>
+        productInMenuCategory(
+          product,
+          menuCategoryId,
+          menuSubCategoryId,
+          menuCategoryPaths
+        )
       ),
-    [menuCategoryId, products]
+    [menuBaseProducts, menuCategoryId, menuCategoryPaths, menuSubCategoryId]
   );
+
+  /** Picking a main category starts on all of its subcategories. */
+  const selectMenuCategory = (categoryId: string) => {
+    setMenuCategoryId(categoryId);
+    setMenuSubCategoryId("ALL");
+  };
 
   const productById = useMemo(
     () =>
@@ -3313,6 +3341,7 @@ export function CashierPage() {
         throw new Error(t("cashier.errors.orderAlreadyPaid"));
       }
       let salesOrderId = selectedOrder?.id;
+      let orderNumber = selectedOrder?.orderNumber;
       const sessionId = selectedOrderSession?.id;
 
       if (!salesOrderId && !sessionId && isDirectCheckoutMode) {
@@ -3359,6 +3388,7 @@ export function CashierPage() {
         }
 
         salesOrderId = order.id;
+        orderNumber = order.orderNumber || orderNumber;
         setIsDirectCheckoutMode(false);
         setDirectCartLines([]);
       }
@@ -3390,10 +3420,10 @@ export function CashierPage() {
           : { stations: [] };
         const printPlan = await printer.printKitchen(
           {
-            title: selectedOrder?.orderNumber || "KITCHEN",
+            title: orderNumber || "KITCHEN",
             courseType: unsentOrderLines.find((line) => line.courseType)?.courseType,
             firedAt: new Date().toISOString(),
-            orderRef: selectedOrder?.orderNumber || salesOrderId || sessionId,
+            orderRef: orderNumber || salesOrderId || sessionId,
             lines: kitchenLines,
             ...receiptParty(),
           },
@@ -3884,7 +3914,7 @@ export function CashierPage() {
                 ladies={workingHostesses}
                 onLoadProduct={fetchProduct}
                 toolbar={
-                  menuCategories.length ? (
+                  menuMainCategories.length ? (
                     <div className="mt-2 min-[1100px]:hidden">
                       <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-slate-400">
                         {t("cashier.productMenu.categories")}
@@ -3896,13 +3926,13 @@ export function CashierPage() {
                       >
                       {[
                         { id: "ALL", name: t("cashier.productMenu.allCategories") },
-                        ...menuCategories,
+                        ...menuMainCategories,
                       ].map((category) => (
                         <button
                           key={category.id}
                           type="button"
                           aria-pressed={menuCategoryId === category.id}
-                          onClick={() => setMenuCategoryId(category.id)}
+                          onClick={() => selectMenuCategory(category.id)}
                           className={[
                             "min-h-9 shrink-0 whitespace-nowrap rounded px-3 text-xs font-medium",
                             menuCategoryId === category.id ? "bg-blue-600" : "bg-slate-600",
@@ -3912,6 +3942,28 @@ export function CashierPage() {
                         </button>
                       ))}
                       </div>
+                      {menuSubCategories.length ? (
+                        <label className="mt-1 flex items-center gap-2 text-xs text-slate-300">
+                          <span className="shrink-0">
+                            {t("cashier.productMenu.subCategories")}
+                          </span>
+                          <select
+                            aria-label={t("cashier.productMenu.subCategories")}
+                            value={menuSubCategoryId}
+                            onChange={(event) => setMenuSubCategoryId(event.target.value)}
+                            className="min-h-9 min-w-0 flex-1 rounded border border-slate-600 bg-slate-900 px-2 text-sm text-white outline-none focus:border-blue-500"
+                          >
+                            <option value="ALL">
+                              {t("cashier.productMenu.allSubCategories")}
+                            </option>
+                            {menuSubCategories.map((subCategory) => (
+                              <option key={subCategory.id} value={subCategory.id}>
+                                {subCategory.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      ) : null}
                     </div>
                   ) : null
                 }
@@ -4070,7 +4122,7 @@ export function CashierPage() {
           <>
             <button
               type="button"
-              onClick={() => setMenuCategoryId("ALL")}
+              onClick={() => selectMenuCategory("ALL")}
               className={[
                 "mb-1 min-h-10 rounded px-2 py-2 text-left text-xs min-[1100px]:text-sm",
                 menuCategoryId === "ALL" ? "bg-blue-600" : "bg-slate-500",
@@ -4079,11 +4131,11 @@ export function CashierPage() {
               {t("cashier.productMenu.allCategories")}
             </button>
             <div className="pos-scroll-hint min-h-0 flex-1 overflow-y-auto">
-              {menuCategories.map((category) => (
+              {menuMainCategories.map((category) => (
                 <button
                   key={category.id}
                   type="button"
-                  onClick={() => setMenuCategoryId(category.id)}
+                  onClick={() => selectMenuCategory(category.id)}
                   className={[
                     "mb-1 min-h-10 w-full rounded px-2 py-2 text-left text-xs min-[1100px]:text-sm",
                     menuCategoryId === category.id ? "bg-blue-600" : "bg-slate-500",
@@ -4093,6 +4145,24 @@ export function CashierPage() {
                 </button>
               ))}
             </div>
+            {menuSubCategories.length ? (
+              <label className="mt-1 block shrink-0 space-y-1 border-t border-slate-700 pt-2 text-xs text-slate-300">
+                <span className="block">{t("cashier.productMenu.subCategories")}</span>
+                <select
+                  aria-label={t("cashier.productMenu.subCategories")}
+                  value={menuSubCategoryId}
+                  onChange={(event) => setMenuSubCategoryId(event.target.value)}
+                  className="min-h-10 w-full rounded border border-slate-600 bg-slate-900 px-2 text-sm text-white outline-none focus:border-blue-500"
+                >
+                  <option value="ALL">{t("cashier.productMenu.allSubCategories")}</option>
+                  {menuSubCategories.map((subCategory) => (
+                    <option key={subCategory.id} value={subCategory.id}>
+                      {subCategory.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
           </>
         ) : (
           <>

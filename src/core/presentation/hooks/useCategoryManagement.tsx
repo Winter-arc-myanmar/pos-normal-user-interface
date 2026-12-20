@@ -8,6 +8,18 @@ import { Category } from "../../domain/entities/Category";
 import { ICategoryService } from "../../domain/services/ICategoryService";
 import container from "../../infrastructure/di/container";
 
+/** Puts a saved category back in the tree, keeping its children where they are. */
+const replaceCategoryInTree = (nodes: Category[], updated: Category): Category[] =>
+  nodes.map((node) => {
+    if (node.id === updated.id) {
+      return new Category({ ...updated, children: node.children ?? [] });
+    }
+    const children = node.children?.length
+      ? replaceCategoryInTree(node.children, updated)
+      : node.children;
+    return children === node.children ? node : new Category({ ...node, children });
+  });
+
 export function useCategoryManagement() {
   const service = container.resolve<ICategoryService>("categoryService");
   const [categories, setCategories] = useState<Category[]>([]);
@@ -72,6 +84,7 @@ export function useCategoryManagement() {
         setCategories((current) =>
           current.map((item) => (item.id === updated.id ? updated : item))
         );
+        setTree((current) => replaceCategoryInTree(current, updated));
         return updated;
       }),
     [run, service]

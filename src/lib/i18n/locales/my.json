@@ -1121,6 +1121,8 @@
     "productMenu": {
       "allCategories": "အားလုံး",
       "categories": "အမျိုးအစားများ",
+      "subCategories": "အမျိုးအစားခွဲ",
+      "allSubCategories": "အမျိုးအစားခွဲ အားလုံး",
       "search": "ကုန်ပစ္စည်း ရှာမည်",
       "close": "ပိတ်မည်",
       "noSku": "SKU မရှိ",
