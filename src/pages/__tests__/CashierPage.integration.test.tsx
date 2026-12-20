@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   addTableCharge: vi.fn(),
   stopTableCharges: vi.fn(),
   addProductToTableSession: vi.fn(),
+  createOrder: vi.fn(),
   updateOrderLine: vi.fn(),
   splitOrderLine: vi.fn(),
   removeOrderLine: vi.fn(),
@@ -58,6 +59,12 @@ const mocks = vi.hoisted(() => ({
   settleOrder: vi.fn(),
   processCheckout: vi.fn(),
   getLatestSessionByTableId: vi.fn(),
+  categoryTree: [] as Array<{
+    id: string;
+    name: string;
+    parentId?: string;
+    children?: unknown[];
+  }>,
 }));
 
 const product = {
@@ -313,7 +320,7 @@ vi.mock("@/core/presentation/hooks/useCashier", () => ({
     getLatestSessionByTableId: mocks.getLatestSessionByTableId,
     selectOrder: vi.fn(),
     selectOrderById: mocks.selectOrderById,
-    createOrder: vi.fn(),
+    createOrder: mocks.createOrder,
     addProductToOrder: vi.fn(),
     updateOrderLine: mocks.updateOrderLine,
     splitOrderLine: mocks.splitOrderLine,
@@ -366,10 +373,18 @@ vi.mock("@/core/presentation/hooks/useExtraFees", () => ({
   }),
 }));
 
+vi.mock("@/core/presentation/hooks/useCategoryManagement", () => ({
+  useCategoryManagement: () => ({
+    tree: mocks.categoryTree,
+    listTree: vi.fn().mockResolvedValue(mocks.categoryTree),
+  }),
+}));
+
 describe("CashierPage integration", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.approve.mockResolvedValue({ token: "approval-token" });
+    mocks.categoryTree = [];
     window.localStorage.clear();
     selectedOrderLinesState = [orderLine];
     selectedOrderState = order;
@@ -1516,6 +1531,56 @@ describe("CashierPage integration", () => {
     expect(screen.getByRole("button", { name: /Deli Soup/ })).toBeInTheDocument();
   });
 
+  it("filters the menu by main category and its subcategory dropdown", () => {
+    mocks.categoryTree = [
+      {
+        id: "cat-beverages",
+        name: "Beverages",
+        children: [
+          { id: "cat-drinks", name: "Drinks", parentId: "cat-beverages", children: [] },
+          { id: "cat-main", name: "Snacks", parentId: "cat-beverages", children: [] },
+        ],
+      },
+    ];
+    render(
+      <MemoryRouter initialEntries={["/cashier?view=menu"]}>
+        <CashierPage />
+      </MemoryRouter>
+    );
+
+    // The main category is listed once per layout: side list and narrow strip.
+    expect(screen.getAllByRole("button", { name: "Beverages" })).toHaveLength(2);
+    expect(
+      screen.queryByLabelText("cashier.productMenu.subCategories")
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Coffee/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Deli Soup/ })).toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Beverages" })[0]);
+    expect(screen.getByRole("button", { name: /Coffee/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Deli Soup/ })).toBeInTheDocument();
+
+    const dropdowns = screen.getAllByLabelText("cashier.productMenu.subCategories");
+    expect(dropdowns).toHaveLength(2);
+    fireEvent.change(dropdowns[0], { target: { value: "cat-drinks" } });
+    expect(screen.getByRole("button", { name: /Coffee/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Deli Soup/ })).not.toBeInTheDocument();
+
+    fireEvent.change(dropdowns[0], { target: { value: "cat-main" } });
+    expect(screen.queryByRole("button", { name: /Coffee/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Deli Soup/ })).toBeInTheDocument();
+
+    // Picking All puts the subcategory back on all of them.
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "cashier.productMenu.allCategories" })[0]
+    );
+    expect(screen.getByRole("button", { name: /Coffee/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Deli Soup/ })).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("cashier.productMenu.subCategories")
+    ).not.toBeInTheDocument();
+  });
+
   it("prints selected modifiers on the KDS station slip", async () => {
     selectedOrderLinesState = [
       {
@@ -1551,6 +1616,45 @@ describe("CashierPage integration", () => {
         expect.objectContaining({ requireStationRouting: true })
       )
     );
+  });
+
+  it("prints the sale order number on a take-away KDS ticket", async () => {
+    selectedOrderState = null;
+    selectedOrderLinesState = [];
+    activeServiceTypeState = "TAKE_AWAY";
+    mocks.createOrder.mockResolvedValue({
+      id: "created-order-1",
+      orderNumber: "SO-R02-20261220-0005",
+      status: "DRAFT",
+      serviceType: "TAKE_AWAY",
+      salesChannel: "POS",
+    });
+    render(
+      <MemoryRouter initialEntries={["/cashier?view=menu"]}>
+        <CashierPage />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "cashier.newOrder" }));
+    await waitFor(() =>
+      expect(screen.getByText("cashier.orderPanel.cartStarted")).toBeInTheDocument()
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Coffee/ }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "cashier.orderPanel.sendKds" })
+    );
+
+    await waitFor(() =>
+      expect(mocks.printKitchen).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "SO-R02-20261220-0005",
+          orderRef: "SO-R02-20261220-0005",
+        }),
+        expect.any(Array),
+        { requireStationRouting: true }
+      )
+    );
+    expect(mocks.fireToKds).toHaveBeenCalledWith({ salesOrderId: "created-order-1" });
   });
 
   it("prints selected modifiers on the paid receipt", async () => {

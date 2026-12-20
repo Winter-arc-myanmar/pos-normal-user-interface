@@ -1121,6 +1121,8 @@
     "productMenu": {
       "allCategories": "All",
       "categories": "Categories",
+      "subCategories": "Sub category",
+      "allSubCategories": "All subcategories",
       "search": "Search products",
       "close": "Close",
       "noSku": "No SKU",
