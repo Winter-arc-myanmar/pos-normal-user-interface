@@ -106,9 +106,10 @@ export const productMenuCategoryPath = (
 };
 
 /**
- * The menu's main categories and their subcategories, keeping only categories
- * that hold at least one of the given products, ordered by each category's
- * sort order (then by the tree's own order when two share it).
+ * The menu's main categories and their subcategories, keeping the main categories
+ * that hold at least one of the given products. Every subcategory under a main
+ * category is offered, with or without products of its own, ordered by sort order
+ * (then by the tree's own order when two share it).
  */
 export function buildMenuCategories(
   products: CategorisedProduct[],
@@ -116,11 +117,27 @@ export function buildMenuCategories(
 ): MenuCategories {
   const paths = categoryPathMap(categories);
   const mainOrder = new Map<string, number>();
-  const subOrder = new Map<string, number>();
   let nextOrder = 0;
   for (const path of paths.values()) {
     if (!mainOrder.has(path.mainId)) mainOrder.set(path.mainId, nextOrder++);
-    if (path.subId && !subOrder.has(path.subId)) subOrder.set(path.subId, nextOrder++);
+  }
+
+  const treeSubs = new Map<
+    string,
+    { id: string; name: string; sortOrder: number; order: number }[]
+  >();
+  let subSequence = 0;
+  for (const path of paths.values()) {
+    if (!path.subId || !path.subName) continue;
+    const subs = treeSubs.get(path.mainId) ?? [];
+    if (subs.some((sub) => sub.id === path.subId)) continue;
+    subs.push({
+      id: path.subId,
+      name: path.subName,
+      sortOrder: path.subSortOrder ?? 0,
+      order: subSequence++,
+    });
+    treeSubs.set(path.mainId, subs);
   }
 
   const entries = new Map<
@@ -129,45 +146,27 @@ export function buildMenuCategories(
       main: MenuMainCategory;
       sortOrder: number;
       order: number;
-      subOrder: Map<string, { sortOrder: number; order: number }>;
     }
   >();
   let fallbackOrder = Number.MAX_SAFE_INTEGER;
   let sequence = 0;
   for (const product of products) {
     const path = productMenuCategoryPath(product, paths);
-    if (!path) continue;
-    let entry = entries.get(path.mainId);
-    if (!entry) {
-      entry = {
-        main: { id: path.mainId, name: path.mainName, subCategories: [] },
-        sortOrder: path.mainSortOrder,
-        order: mainOrder.get(path.mainId) ?? fallbackOrder + sequence++,
-        subOrder: new Map(),
-      };
-      entries.set(path.mainId, entry);
-    }
-    if (path.subId && path.subName && !entry.subOrder.has(path.subId)) {
-      entry.subOrder.set(path.subId, {
-        sortOrder: path.subSortOrder ?? 0,
-        order: subOrder.get(path.subId) ?? fallbackOrder + sequence++,
-      });
-      entry.main.subCategories.push({ id: path.subId, name: path.subName });
-    }
+    if (!path || entries.has(path.mainId)) continue;
+    entries.set(path.mainId, {
+      main: { id: path.mainId, name: path.mainName, subCategories: [] },
+      sortOrder: path.mainSortOrder,
+      order: mainOrder.get(path.mainId) ?? fallbackOrder + sequence++,
+    });
   }
 
   const mains = [...entries.values()]
     .sort((left, right) => left.sortOrder - right.sortOrder || left.order - right.order)
     .map((entry) => ({
       ...entry.main,
-      subCategories: [...entry.main.subCategories].sort((left, right) => {
-        const leftOrder = entry.subOrder.get(left.id);
-        const rightOrder = entry.subOrder.get(right.id);
-        return (
-          (leftOrder?.sortOrder ?? 0) - (rightOrder?.sortOrder ?? 0) ||
-          (leftOrder?.order ?? 0) - (rightOrder?.order ?? 0)
-        );
-      }),
+      subCategories: [...(treeSubs.get(entry.main.id) ?? [])]
+        .sort((left, right) => left.sortOrder - right.sortOrder || left.order - right.order)
+        .map(({ id, name }) => ({ id, name })),
     }));
   return { mains, paths };
 }
