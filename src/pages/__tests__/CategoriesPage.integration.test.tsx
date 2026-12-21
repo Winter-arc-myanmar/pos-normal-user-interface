@@ -139,4 +139,34 @@ describe("CategoriesPage", () => {
     expect(rowNames()[0]).toContain("Extra fees");
     expect(rowNames()[1]).toContain("Loaded Fries");
   });
+
+  it("saves a category's parent and shows it nested under that parent", async () => {
+    render(<CategoriesPage />);
+
+    await waitFor(() =>
+      expect(screen.getAllByRole("listitem")[0].textContent).toContain("Chinese Food")
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Loaded Fries/ }));
+    fireEvent.change(screen.getByRole("combobox"), {
+      target: { value: "cat-a" },
+    });
+    fireEvent.click(screen.getAllByRole("button", { name: "common.save" })[0]);
+
+    await waitFor(() =>
+      expect(mocks.updateCategory).toHaveBeenCalledWith(
+        "cat-c",
+        expect.objectContaining({ parentId: "cat-a" })
+      )
+    );
+    // The form keeps the chosen parent after saving.
+    expect(screen.getByRole("combobox")).toHaveValue("cat-a");
+    // Loaded Fries now sits inside Chinese Food's branch, not as its own root.
+    await waitFor(() => {
+      const chineseRow = screen
+        .getByRole("button", { name: /Chinese Food/ })
+        .closest("li");
+      expect(chineseRow?.textContent).toContain("Loaded Fries");
+    });
+  });
 });

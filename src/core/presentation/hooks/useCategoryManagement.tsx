@@ -8,17 +8,37 @@ import { Category } from "../../domain/entities/Category";
 import { ICategoryService } from "../../domain/services/ICategoryService";
 import container from "../../infrastructure/di/container";
 
-/** Puts a saved category back in the tree, keeping its children where they are. */
-const replaceCategoryInTree = (nodes: Category[], updated: Category): Category[] =>
-  nodes.map((node) => {
-    if (node.id === updated.id) {
-      return new Category({ ...updated, children: node.children ?? [] });
-    }
-    const children = node.children?.length
-      ? replaceCategoryInTree(node.children, updated)
-      : node.children;
-    return children === node.children ? node : new Category({ ...node, children });
-  });
+const flattenTree = (nodes: Category[]): Category[] =>
+  nodes.flatMap((node) => [
+    new Category({ ...node, children: undefined }),
+    ...flattenTree(node.children ?? []),
+  ]);
+
+const rebuildTree = (nodes: Category[]): Category[] => {
+  const ids = new Set(nodes.map((node) => node.id));
+  const byParent = new Map<string, Category[]>();
+  for (const node of nodes) {
+    const parent = node.parentId && ids.has(node.parentId) ? node.parentId : "";
+    const list = byParent.get(parent) ?? [];
+    list.push(node);
+    byParent.set(parent, list);
+  }
+  const attach = (parentId: string): Category[] =>
+    (byParent.get(parentId) ?? []).map(
+      (node) => new Category({ ...node, children: attach(node.id) })
+    );
+  return attach("");
+};
+
+/** Puts a saved category in the tree under the parent it names now. */
+const replaceCategoryInTree = (nodes: Category[], updated: Category): Category[] => {
+  if (!nodes.length) return nodes;
+  const flattened = flattenTree(nodes);
+  const next = flattened.map((node) =>
+    node.id === updated.id ? new Category({ ...updated }) : node
+  );
+  return rebuildTree(next);
+};
 
 export function useCategoryManagement() {
   const service = container.resolve<ICategoryService>("categoryService");

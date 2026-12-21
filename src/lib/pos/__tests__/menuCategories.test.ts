@@ -92,6 +92,28 @@ describe("menu categories", () => {
     expect(mains[0].subCategories.map((sub) => sub.name)).toEqual(["Noodles", "Rice"]);
   });
 
+  it("offers every subcategory under a main category, even one with no products yet", () => {
+    const withEmptyChild = [
+      category("cat-food", "Food Menu", 1, [
+        category("cat-noodles", "Noodles", 1),
+        category("cat-rice", "Rice", 2),
+        category("cat-soup", "Soup", 3),
+      ]),
+    ];
+    const { mains } = buildMenuCategories(
+      [{ categoryId: "cat-food", categoryName: "Food Menu" }],
+      withEmptyChild
+    );
+
+    expect(mains).toHaveLength(1);
+    expect(mains[0].name).toBe("Food Menu");
+    expect(mains[0].subCategories).toEqual([
+      { id: "cat-noodles", name: "Noodles" },
+      { id: "cat-rice", name: "Rice" },
+      { id: "cat-soup", name: "Soup" },
+    ]);
+  });
+
   it("filters by main category and then by subcategory", () => {
     const { paths } = buildMenuCategories([], tree);
     const noodle = { categoryId: "cat-fried", categoryName: "Fried" };
